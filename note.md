@@ -9,7 +9,7 @@
 
 Suggested text for the repository's short description field:
 
-> A no-AI Python CLI for searching and browsing Kubernetes documentation, with full-text search, command and YAML examples, and local caching.
+> An independent Python CLI for searching and browsing Kubernetes documentation from your terminal. Find pages by title, path, or full text; explore related sections; and review documented command and YAML examples, with local caching and no third-party dependencies.
 
 Suggested repository topics: `kubernetes`, `documentation`, `cli`, `python`,
 `devops`, `cloud-native`, `terminal`.
@@ -21,8 +21,8 @@ the official Kubernetes documentation. It helps users find and read relevant
 guidance directly from the terminal.
 
 The tool is documentation-only. It does not connect to or manage clusters,
-execute commands, apply manifests, or generate AI answers. Extracted commands
-and YAML are references for users to review and adapt to their environments.
+execute commands, or apply manifests. Extracted commands and YAML are
+references for users to review and adapt to their environments.
 
 ## Why I built it
 
@@ -43,9 +43,8 @@ just to print pages, but to make common documentation tasks easy to discover:
 - Reuse local caches to reduce repeat downloads.
 - Use an interactive browser or ordinary command-line output.
 
-I chose to keep this version without AI. It needs no model or AI service, and
-it keeps the upstream documentation page visible as the source of the
-information.
+The tool keeps upstream documentation pages visible as the source of the
+information, so users can review the original guidance and context.
 
 ## Who it may help
 
@@ -95,10 +94,9 @@ Kubernetes documentation by title or path, optionally search within page
 content, browse related pages and sections, and find documented command and
 YAML examples. Local caching helps make repeat lookups quicker.
 
-I kept this version deliberately **without AI**. The goal is a straightforward
-reference tool: show the documentation and its source, without requiring an AI
-service, model, or extra Python packages. It does not run commands or apply
-manifests; users stay in control of what they choose to use.
+The goal is a straightforward reference tool: show documentation and its
+source, without requiring extra Python packages. It does not run commands or
+apply manifests; users stay in control of what they choose to use.
 
 I developed it by iterating on practical terminal workflows, including clearer
 example descriptions, easier navigation, content search, and reusable caching.
