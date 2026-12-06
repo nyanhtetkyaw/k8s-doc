@@ -1563,7 +1563,7 @@ def keyboard_browser(
         safe_addstr(
             0,
             0,
-            " k8s-doc | Kubernetes docs | @{} | {} | {} results".format(
+            " k8s-doc | @{} | {} | {} results".format(
                 AUTHOR, area.title(), len(matches)
             ),
             curses.color_pair(1) | curses.A_BOLD,
