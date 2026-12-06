@@ -347,6 +347,16 @@ python3 k8s-doc.py --clear-cache
 
 ## License and attribution
 
-This script is an independent utility for navigating Kubernetes
-documentation. Kubernetes documentation is maintained by the Kubernetes
-project and is available at [kubernetes.io/docs](https://kubernetes.io/docs/).
+This is an independent utility for navigating Kubernetes documentation. It is
+not an official Kubernetes project and is not affiliated with, endorsed by, or
+sponsored by the Kubernetes project or the Cloud Native Computing Foundation
+(CNCF).
+
+The original source code in this repository is made available under the MIT
+License; see [LICENSE](./LICENSE). This license does not apply to Kubernetes
+documentation retrieved from [kubernetes.io/docs](https://kubernetes.io/docs/),
+which is maintained by the Kubernetes project and remains subject to its own
+terms.
+
+For the project's purpose, development background, and a LinkedIn post draft,
+see [note.md](./note.md).
