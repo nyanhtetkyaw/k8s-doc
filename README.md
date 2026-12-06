@@ -1,7 +1,7 @@
 # Kubernetes Documentation CLI
 
-**A no-AI command-line browser for searching and reading Kubernetes
-documentation, examples, and reference pages.**
+**A command-line browser for searching and reading Kubernetes documentation,
+examples, and reference pages.**
 
 `k8s-doc` is an independent Python command-line tool for finding and reading
 the official Kubernetes documentation from a terminal. Search titles and paths
@@ -9,9 +9,8 @@ or opt in to full-text search, browse related pages, and review documented
 command and YAML examples without switching workflows.
 
 The tool is documentation-only: it does not connect to clusters, execute
-commands, apply manifests, or generate AI answers. It complements the official
-Kubernetes documentation; it does not replace it or tools such as `kubectl` and
-`kubeadm`.
+commands, or apply manifests. It complements the official Kubernetes
+documentation; it does not replace it or tools such as `kubectl` and `kubeadm`.
 
 This project is independently maintained and is not affiliated with, endorsed
 by, or sponsored by Kubernetes or the Cloud Native Computing Foundation
@@ -28,7 +27,7 @@ by, or sponsored by Kubernetes or the Cloud Native Computing Foundation
 - Extract YAML and recognized shell-command examples from a page.
 - Show page sections and individual sections.
 - Cache the documentation index and visited pages to reduce repeat downloads.
-- Work without an AI service, model, or third-party Python package.
+- Use Python's standard library without installing third-party packages.
 
 ## Requirements
 
