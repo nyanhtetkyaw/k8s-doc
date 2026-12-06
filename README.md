@@ -19,6 +19,7 @@ administration tools.
 ## What it can do
 
 - Search Kubernetes documentation titles and paths.
+- Search inside page content when title/path search is not enough.
 - Browse documentation interactively with keyboard navigation.
 - Read a page by topic, documentation path, or URL.
 - Browse pages by documentation area, category, or path subtree.
@@ -101,6 +102,31 @@ and paths:
 k8s-doc --find "network plugin"
 ```
 
+For keywords that may only appear inside a page, add `--full-text`:
+
+```bash
+k8s-doc --find "node network" --full-text
+```
+
+Full-text search downloads pages in the selected scope on its first run,
+searches their contents, and prints a matching text excerpt with each result.
+It saves a compressed index for seven days, so later searches in the same
+scope can reuse it without downloading those pages again. Narrow the initial
+indexing work with `--area` or `--under`:
+
+```bash
+k8s-doc --area tasks --find "static pod" --full-text
+k8s-doc --under /docs/concepts/ --find "network policy" --full-text
+```
+
+The scope is part of the index, so searching a different area or subtree
+creates or reuses a separate index. `--refresh` rebuilds the index; `--clear-cache`
+removes it. The full-text index is separate from the page cache, so
+`--no-page-cache` does not disable reuse of a saved full-text index. In the
+interactive browser, press `o` and choose the content-search action instead.
+Do not combine `--interactive` with `--full-text`; use either the command-line
+search or the browser action.
+
 **2. Choose a result.** If the search returns too many results, limit the
 number shown:
 
@@ -133,7 +159,17 @@ k8s-doc --commands /docs/tasks/administer-cluster/kubeadm/adding-linux-nodes/
 ```
 
 Each extracted command includes a nearby description when one is available.
-Commands are shown for reference only; the script does not execute them.
+After the command examples, the tool lists command-line flags and their
+surrounding text when those flags are explicitly mentioned elsewhere on the
+same documentation page. This is a page-level reference: flags may not apply
+to every command shown, and the list is not guaranteed to include every option
+the command supports. If the page does not mention any flags, the tool says so
+rather than guessing. Commands are shown for reference only; the script does
+not execute them.
+
+In the interactive browser, open a page and press `e`. The Command examples
+entry shows both the number of command examples and how many flag references
+were found on that page.
 
 To display YAML examples, search for the relevant page and use `--raw-yaml`:
 
@@ -244,6 +280,7 @@ results.
 | --- | --- |
 | `TOPIC` | Open a page by short topic, exact `/docs/.../` path, or full URL |
 | `--find WORDS` | Search documentation page titles and paths |
+| `--full-text` | Search page contents with `--find`; first search indexes the selected scope |
 | `--list [WORDS]` | List documentation paths, optionally filtered by words |
 | `--area AREA` | Browse a major area such as `tasks` or `reference` |
 | `--category CATEGORY` | Browse a subject such as `networking` or `storage` |
@@ -273,8 +310,14 @@ The cache is stored under:
 ```text
 ~/.cache/k8s-doc/
 ├── sitemap.json
+├── content-index-*.json.gz
 └── pages/
 ```
+
+Full-text indexes are scoped to the selected page set and expire after seven
+days. `--cache-info` includes their size, and `--clear-cache` removes them
+along with the sitemap and cached pages. `--no-page-cache` applies to cached
+individual pages; it does not bypass a previously saved full-text index.
 
 The cache is not a complete offline copy of Kubernetes documentation. The
 script needs internet access to obtain the initial sitemap and to read pages
