@@ -82,59 +82,111 @@ k8s-doc
 If `/usr/local/bin` is not in your `PATH`, add it to your shell's `PATH` or use
 the script directly with `python3 /path/to/k8s-doc.py`.
 
-## Everyday examples
+## Using the commands
 
-### Find a guide
+The examples below use `k8s-doc`, assuming you installed it in
+`/usr/local/bin`. If you have not installed it, run the same commands from the
+script's directory with `python3 k8s-doc.py` instead.
 
-Search documentation titles and paths, then use a matching result to open the
-page:
+If you do not want to remember commands, run `k8s-doc` to open the browser and
+press `o` to see the available search, browsing, section, YAML, and command
+actions.
 
-```bash
-python3 k8s-doc.py --find kubelet
-python3 k8s-doc.py --find "network plugin" --number 20
-python3 k8s-doc.py /docs/concepts/workloads/controllers/deployment/
-```
+### The usual workflow: find a page, then open it
 
-If a topic matches several pages, use `--find` to locate the page you want and
-open its exact `/docs/.../` path. A full Kubernetes documentation URL can also
-be supplied as the topic.
-
-### Find commands and YAML to reference
-
-Search first, then extract examples from the page:
+**1. Search for a word or phrase.** Search looks at documentation page titles
+and paths:
 
 ```bash
-python3 k8s-doc.py --find deployment
-python3 k8s-doc.py --commands /docs/tasks/administer-cluster/kubeadm/adding-linux-nodes/
-python3 k8s-doc.py --raw-yaml /docs/concepts/workloads/controllers/deployment/
+k8s-doc --find "network plugin"
 ```
 
-Use `--commands` to show recognized command examples and `--raw-yaml` to print
-fenced YAML examples. The script includes nearby descriptive text when it can
-identify it. Not every page contains YAML or command examples.
-
-Other useful page-reference options:
+**2. Choose a result.** If the search returns too many results, limit the
+number shown:
 
 ```bash
-python3 k8s-doc.py --yaml deployment
-python3 k8s-doc.py --sections pods
-python3 k8s-doc.py --section scheduling /docs/concepts/workloads/pods/
+k8s-doc --find deployment --number 20
 ```
 
-The script displays documentation examples for reference; it does not execute
-commands or apply YAML to a cluster.
-
-### Browse a documentation area or subtree
+**3. Open the page using its exact path from the results:**
 
 ```bash
-python3 k8s-doc.py --area tasks --list
-python3 k8s-doc.py --category networking
-python3 k8s-doc.py --under /docs/tasks/administer-cluster/ --list
-python3 k8s-doc.py --under /docs/tasks/administer-cluster/ --list --number 0
+k8s-doc /docs/concepts/workloads/controllers/deployment/
 ```
 
-The default maximum for search and list results is 100. Set `--number` to a
-different limit, or use `--number 0` to show all matching results.
+For a quick try, you can open a topic directly, for example `k8s-doc pods`.
+If more than one page matches, search first and copy the exact `/docs/.../`
+path. A full Kubernetes documentation URL also works.
+
+### Find command or YAML examples
+
+To find a page with the example you need, search first:
+
+```bash
+k8s-doc --find kubeadm
+```
+
+Copy a matching page path from the results, then ask for its command examples:
+
+```bash
+k8s-doc --commands /docs/tasks/administer-cluster/kubeadm/adding-linux-nodes/
+```
+
+Each extracted command includes a nearby description when one is available.
+Commands are shown for reference only; the script does not execute them.
+
+To display YAML examples, search for the relevant page and use `--raw-yaml`:
+
+```bash
+k8s-doc --find deployment
+k8s-doc --raw-yaml /docs/concepts/workloads/controllers/deployment/
+```
+
+Use `--yaml` if you want to view YAML examples in the regular document viewer:
+
+```bash
+k8s-doc --yaml /docs/concepts/workloads/controllers/deployment/
+```
+
+Some pages do not contain command or YAML examples. The script does not apply
+manifests to your cluster.
+
+### Find a heading or read one section
+
+Show all headings in a page:
+
+```bash
+k8s-doc --sections pods
+```
+
+Show only the section whose heading contains `scheduling`:
+
+```bash
+k8s-doc --section scheduling /docs/concepts/workloads/pods/
+```
+
+### Browse an area or a group of pages
+
+Use `--area` to list pages in a major part of the docs, or `--category` to
+browse a subject:
+
+```bash
+k8s-doc --area tasks --list
+k8s-doc --category networking
+```
+
+Use `--under` to show pages inside a particular docs path:
+
+```bash
+k8s-doc --under /docs/tasks/administer-cluster/ --list
+```
+
+By default, searches and lists show up to 100 results. Use `--number` to set a
+different limit, or `--number 0` to show every match:
+
+```bash
+k8s-doc --under /docs/tasks/administer-cluster/ --list --number 0
+```
 
 ### Browse interactively
 
@@ -146,9 +198,16 @@ Use **Up/Down** or **j/k** to move, **Enter** to open a page, and **PgUp/PgDn**
 to scroll. The browser has tabs for Documentation, Concepts, Tasks, Tutorials,
 and Reference. Useful keys include:
 
+Press **`o`** on any screen to open an actions menu. Choose search, a
+documentation area or category, or—when viewing a page—search within it,
+browse its headings and links, or display its YAML and command examples.
+This is the easiest way to discover options without memorizing commands.
+Navigate the menu with **Up/Down** and select an action with **Enter**.
+
 | Key | Action |
 | --- | --- |
 | `/` | Search or filter the visible list or current page |
+| `o` | Open the context-sensitive actions menu |
 | `c` | Choose a documentation category |
 | `a` | Show all documentation again |
 | `s` | Browse headings in the current document |
@@ -157,7 +216,9 @@ and Reference. Useful keys include:
 | `n` / `N` | Move to the next / previous search match |
 | `l` | Browse links to other Kubernetes documentation pages |
 | `Esc` / `Backspace` | Clear a search or return to the previous screen |
-| `q` | Return to the previous screen or quit |
+| `q` | Return to the previous screen; quit from the main list |
+| `m` / `Home` | Jump directly to the full documentation list from any screen |
+| `Q` | Quit the interactive browser immediately from any screen |
 
 You can start the browser at a particular page:
 
@@ -165,29 +226,40 @@ You can start the browser at a particular page:
 python3 k8s-doc.py --interactive /docs/tasks/administer-cluster/kubeadm/adding-linux-nodes/
 ```
 
-## Command-line options
+## Command options at a glance
 
-Run `python3 k8s-doc.py --help` for the concise, current option list, or
-`python3 k8s-doc.py --guide` for the full built-in guide. Common options:
+Run `k8s-doc --help` for a short reference, or `k8s-doc --guide` for the full
+guide built into the script. Most commands follow this pattern:
 
-| Option | Purpose |
+```text
+k8s-doc [OPTION] [TOPIC-OR-DOCUMENT-PATH]
+```
+
+For example, `k8s-doc --commands deployment` asks for command examples from a
+page matching `deployment`. If that topic could match multiple pages, run
+`k8s-doc --find deployment` first, then use the exact page path from the
+results.
+
+| Option | What it means |
 | --- | --- |
-| `TOPIC` | Read a topic, slug, `/docs/` path, or Kubernetes documentation URL |
-| `--find QUERY` | Search documentation titles and paths |
-| `--list [QUERY]` | List documentation paths, optionally filtered |
-| `--area AREA` | Filter by documentation area, such as `tasks` or `reference` |
-| `--category CATEGORY` | Browse a category, optionally combined with `--find` |
-| `--under PATH` | Limit results to a documentation subtree |
-| `--interactive` | Open the keyboard-driven browser |
-| `--sections` / `--section NAME` | List headings or display a matching section |
-| `--yaml` / `--raw-yaml` | Display YAML examples or print only YAML blocks |
-| `--commands` | Print recognized command examples |
-| `--number COUNT` | Set the maximum number of search/list results; `0` means unlimited |
-| `--refresh` | Refresh the sitemap and fetch visited pages from the website |
-| `--no-page-cache` | Fetch pages without reading or writing their page cache |
-| `--cache-info` | Show local cache size and cached page count |
-| `--clear-cache` | Remove the local sitemap and cached documentation pages |
-| `--no-intro` | Omit the first paragraph from article text |
+| `TOPIC` | Open a page by short topic, exact `/docs/.../` path, or full URL |
+| `--find WORDS` | Search documentation page titles and paths |
+| `--list [WORDS]` | List documentation paths, optionally filtered by words |
+| `--area AREA` | Browse a major area such as `tasks` or `reference` |
+| `--category CATEGORY` | Browse a subject such as `networking` or `storage` |
+| `--under PATH` | Limit results to pages beneath a documentation path |
+| `--interactive` | Start the keyboard-driven browser |
+| `--sections` | List the headings in a page |
+| `--section NAME` | Show a single matching section |
+| `--commands` | Show recognized command examples from a page |
+| `--yaml` | View YAML examples in the regular document viewer |
+| `--raw-yaml` | Print only YAML examples and their descriptions |
+| `--number COUNT` | Set the maximum results; `0` means show all |
+| `--refresh` | Refresh the docs index and fetch visited pages from the website |
+| `--no-page-cache` | Fetch a page without reading or updating its local cache |
+| `--cache-info` | Show how much local cache is being used |
+| `--clear-cache` | Delete the locally cached index and pages |
+| `--no-intro` | Hide the first paragraph when displaying an article |
 
 ## Caching and connectivity
 
