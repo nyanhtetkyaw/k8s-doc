@@ -63,15 +63,24 @@ chmod +x k8s-doc.py
 ./k8s-doc.py --interactive
 ```
 
-You can optionally add the script's directory to your `PATH` or define a shell
-alias so that `k8s-doc` is shorter to type. For example, with Bash or Zsh:
+To install it as `/usr/local/bin/k8s-doc` so you can run it from any
+directory:
 
 ```bash
-alias k8s-doc='python3 /path/to/k8s-doc.py'
+sudo install -m 755 k8s-doc.py /usr/local/bin/k8s-doc
 k8s-doc --find deployment
 ```
 
-Replace `/path/to/k8s-doc.py` with the actual location of the script.
+Run the install command from the directory containing `k8s-doc.py`. It may
+prompt for your password because `/usr/local/bin` is a system-wide location.
+After installing, start the interactive browser with:
+
+```bash
+k8s-doc
+```
+
+If `/usr/local/bin` is not in your `PATH`, add it to your shell's `PATH` or use
+the script directly with `python3 /path/to/k8s-doc.py`.
 
 ## Everyday examples
 
