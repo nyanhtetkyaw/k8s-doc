@@ -1563,9 +1563,7 @@ def keyboard_browser(
         safe_addstr(
             0,
             0,
-            " k8s-doc | @{} | {} | {} results".format(
-                AUTHOR, area.title(), len(matches)
-            ),
+            " k8s-doc | {} results".format(len(matches)),
             curses.color_pair(1) | curses.A_BOLD,
             width - 1,
         )
@@ -1603,9 +1601,10 @@ def keyboard_browser(
         height, width = stdscr.getmaxyx()
         rows = max(1, height - 4)
         safe_addstr(0, 0, " {}".format(current_title), curses.color_pair(1) | curses.A_BOLD, width - 1)
-        safe_addstr(1, 0, " {}  |  {} lines".format(
-            current_document["url"] if current_document else "Selected section",
+        safe_addstr(1, 0, " {} lines  |  {} internal links  |  {}".format(
             len(content_lines),
+            len(document_links),
+            current_document["url"] if current_document else "Selected section",
         ), curses.A_DIM, width - 1)
         max_scroll = max(0, len(content_lines) - rows)
         content_scroll = max(0, min(content_scroll, max_scroll))
