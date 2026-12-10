@@ -886,6 +886,18 @@ def report_terminal_progress(label, number, total):
     sys.stderr.flush()
 
 
+def print_terminal_repository(stream):
+    try:
+        width = os.get_terminal_size(stream.fileno()).columns
+    except (AttributeError, OSError, ValueError):
+        width = shutil.get_terminal_size(fallback=(80, 24)).columns
+    print(REPOSITORY_URL.rjust(max(0, width - 1)), file=stream)
+
+
+def print_repository_detail(stream):
+    print(colorize("Repository: " + REPOSITORY_URL, "1;36", stream), file=stream)
+
+
 def initialize_page_cache(entries, refresh=False, workers=4, progress=None):
     if not entries:
         raise ValueError("the documentation sitemap contains no pages")
@@ -2336,8 +2348,9 @@ def strip_ansi(text):
     return text
 
 
-def colorize(text, ansi="1;37"):
-    return "\033[{}m{}\033[0m".format(ansi, text) if sys.stdout.isatty() and not NO_COLOR else text
+def colorize(text, ansi="1;37", stream=None):
+    stream = sys.stdout if stream is None else stream
+    return "\033[{}m{}\033[0m".format(ansi, text) if stream.isatty() and not NO_COLOR else text
 
 
 def print_document_list(entries, limit=100, start=0, numbered=False):
@@ -3527,6 +3540,9 @@ def keyboard_browser(
         # Header: Title with result count
         header = " k8s-doc  |  {} result{}".format(len(matches), "" if len(matches) == 1 else "s")
         safe_addstr(0, 0, header, curses.color_pair(1) | curses.A_BOLD, width - 1)
+        repo_x = width - 1 - len(REPOSITORY_URL)
+        if repo_x > len(header):
+            safe_addstr(0, repo_x, REPOSITORY_URL, curses.color_pair(1) | curses.A_BOLD, len(REPOSITORY_URL))
         
         # Area tabs
         x = 0
@@ -5058,6 +5074,8 @@ def main():
 
     if args.cache_info:
         pages, page_bytes, sitemap_bytes, content_index_bytes = page_cache_stats()
+        if sys.stdout.isatty():
+            print_repository_detail(sys.stdout)
         print("Cache directory: {}".format(CACHE_DIR))
         print("Cached documentation pages: {}".format(pages))
         print("Compressed page cache: {} / {}".format(
@@ -5155,6 +5173,7 @@ def main():
             entries = load_sitemap(refresh=args.refresh)
             show_progress = sys.stderr.isatty() and bool(entries)
             if show_progress:
+                print_repository_detail(sys.stderr)
                 report_terminal_progress("Caching pages", 0, len(entries))
             try:
                 fetched, skipped, failures = initialize_page_cache(
@@ -5230,6 +5249,7 @@ def main():
             report_terminal_progress("Downloading", number, total)
         try:
             if show_progress and entries:
+                print_terminal_repository(sys.stderr)
                 report_download_progress(0, len(entries), None)
             try:
                 failures, available = download_offline_docs(
