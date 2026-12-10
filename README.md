@@ -8,8 +8,8 @@ the official Kubernetes documentation from a terminal. Search titles and paths
 or opt in to full-text search, browse related pages, and review documented
 command and YAML examples without switching workflows.
 
-The tool is documentation-only: it does not connect to clusters, execute
-commands, or apply manifests. It complements the official Kubernetes
+The tool does not execute example commands or apply manifests. It connects to
+a cluster only when explicitly asked to detect its version. It complements the official Kubernetes
 documentation; it does not replace it or tools such as `kubectl` and `kubeadm`.
 
 This project is independently maintained and is not affiliated with, endorsed
@@ -25,6 +25,9 @@ by, or sponsored by Kubernetes or the Cloud Native Computing Foundation
 - Browse pages by documentation area, category, or path subtree.
 - Follow headings and links to related Kubernetes documentation.
 - Extract YAML and recognized shell-command examples from a page.
+- Search code examples across pages, filter by type and scope, and copy or export them.
+- Download a documentation version for offline use and revisit browsing history.
+- Select a documentation version manually or detect the server version with `kubectl`.
 - Show page sections and individual sections.
 - Cache the documentation index and visited pages to reduce repeat downloads.
 - Use Python's standard library without installing third-party packages.
@@ -47,21 +50,17 @@ From the directory containing `k8s-doc.py`:
 ```bash
 python3 k8s-doc.py --guide
 python3 k8s-doc.py --help
-python3 k8s-doc.py --interactive
-```
-
-Running it with no arguments also starts the interactive browser when attached
-to a terminal:
-
-```bash
 python3 k8s-doc.py
 ```
+
+Running it with no arguments starts the interactive browser when attached
+to a terminal.
 
 To run it directly as a command:
 
 ```bash
 chmod +x k8s-doc.py
-./k8s-doc.py --interactive
+./k8s-doc.py
 ```
 
 To install it as `/usr/local/bin/k8s-doc` so you can run it from any
@@ -109,8 +108,9 @@ k8s-doc --find "node network" --full-text
 ```
 
 Full-text search downloads pages in the selected scope on its first run,
-searches their contents, and prints a matching text excerpt with each result.
-It saves a compressed index for seven days, so later searches in the same
+using up to eight concurrent fetches, searches their contents, and prints a
+matching text excerpt with each result.
+It saves a compressed index for seven days by default, so later searches in the same
 scope can reuse it without downloading those pages again. Narrow the initial
 indexing work with `--area` or `--under`:
 
@@ -122,10 +122,29 @@ k8s-doc --under /docs/concepts/ --find "network policy" --full-text
 The scope is part of the index, so searching a different area or subtree
 creates or reuses a separate index. `--refresh` rebuilds the index; `--clear-cache`
 removes it. The full-text index is separate from the page cache, so
-`--no-page-cache` does not disable reuse of a saved full-text index. In the
-interactive browser, press `o` and choose the content-search action instead.
-Do not combine `--interactive` with `--full-text`; use either the command-line
-search or the browser action.
+`--no-page-cache` does not disable reuse of a saved full-text index. On the
+first search, `-n` limits displayed results, not the pages that must be indexed.
+In the interactive browser, press `/` from the document list to search page contents
+in the selected area, category, and subtree. Enter a keyword or sentence; pages
+must contain all search words, in their titles, paths, or contents. Results
+group matches by page and show a count and excerpt rather than repeating the
+page for each occurrence. Press `d` to hide or show excerpts. A phrase such as `kube proxy` also matches
+`kube-proxy`. Select a page and press Enter to open its first match; use `n`
+and `N` in the page to navigate matches. Press `q` to return to the results, then `q` again to return to
+the document list, including when there are no matches. Use `o` for the
+title-and-path-only search.
+
+On the search-results screen, press `y` for YAML or `x` for command examples
+from all matching pages. Each example includes its description and source;
+press Enter for details and `/` to filter the examples further. Press `q` to
+return to the search results. The examples come from matching pages and may
+not themselves contain the original search words.
+
+The first interactive content search may download many pages. Press `q` or
+Esc during indexing to cancel; the current page request may take up to 30
+seconds to finish. A partial index is not saved. Failed pages are reported,
+and results can be incomplete. Individual page-loading progress is not shown.
+Use either the command-line full-text search or the browser action.
 
 **2. Choose a result.** If the search returns too many results, limit the
 number shown:
@@ -158,34 +177,157 @@ Copy a matching page path from the results, then ask for its command examples:
 k8s-doc --commands /docs/tasks/administer-cluster/kubeadm/adding-linux-nodes/
 ```
 
-Each extracted command includes a nearby description when one is available.
-After the command examples, the tool lists command-line flags and their
-surrounding text when those flags are explicitly mentioned elsewhere on the
-same documentation page. This is a page-level reference: flags may not apply
-to every command shown, and the list is not guaranteed to include every option
-the command supports. If the page does not mention any flags, the tool says so
+Each extracted command includes its nearby description, documented synopsis or
+usage, and flags mentioned on the same page. These are **page-level
+references**: they may not apply to every example, and may not list every
+supported option. If the page does not document any flags, the tool says so
 rather than guessing. Commands are shown for reference only; the script does
 not execute them.
 
-In the interactive browser, open a page and press `e`. The Command examples
-entry shows both the number of command examples and how many flag references
-were found on that page.
+In the interactive browser, open a page and press `e` to choose command, script,
+or YAML examples. Press `/` to filter, and Enter to inspect an example with its
+page's usage and options. Press `q` to return to the filtered list. You can
+also press `x` for commands or `z` for scripts. A separate page-wide option
+reference remains available in the list.
 
-To display YAML examples, search for the relevant page and use `--raw-yaml`:
+Search for YAML examples across documentation by keyword or phrase:
 
 ```bash
-k8s-doc --find deployment
-k8s-doc --raw-yaml /docs/concepts/workloads/controllers/deployment/
+k8s-doc --yaml kube-proxy
+k8s-doc --yaml replicaset
+k8s-doc --yaml "kube config"
+k8s-doc --yaml api config
+k8s-doc --yaml deployment --area concepts --number 20
 ```
 
-Use `--yaml` if you want to view YAML examples in the regular document viewer:
+The search examines page titles, paths, and complete article text, and shows
+the YAML blocks from matching pages with their source URLs and headings. Direct
+example matches appear first; a result marked `MATCH: page text` may be only
+indirectly related. All matches are shown by default; `--number` limits them.
+The first search indexes every page in the selected scope and can take a long
+time and substantial network traffic. Use `--area`, `--category`, or `--under`
+to narrow it. Pages are fetched concurrently, and later searches reuse the
+index for seven days by default. If pages fail, successful results are cached with an
+incomplete warning and only failed pages are retried on the next search.
+Press Ctrl-C to cancel indexing; an interrupted index update is not saved.
+
+In a terminal, these results open in a viewer. Press `e` to list the current
+results with descriptions, `/` to filter that list, and Enter to open an
+example. Press `q` to return to the filtered list; further `q` presses undo
+list filters before returning to the viewer. Press `a` for all example types,
+`x` for commands and scripts, `y` for YAML, or `z` for scripts only.
+Press `u` to show examples with documented usage or options. Type switches collect
+matching examples across the original search scope, including pages without
+YAML matches. They can be used even if the initial search found no YAML.
+Descriptions, source URLs, and page-level usage and options are included.
+Each view shows its example total, counting each block once even if its types
+overlap. The Commands total includes scripts. The list filter searches type,
+description, source, and content; submit an empty filter to clear it. The list
+shows the total before the `--number` limit and applies the limit after filtering.
+Descriptions start as brief, rule-based previews, not AI summaries; press `d`
+to toggle full descriptions. The list filter searches the full descriptions
+even when previews are shown.
+The first filter may need to load those pages. Individual fetch errors are
+hidden, but an incomplete-results warning remains visible.
+Press `/` to find and highlight text in the displayed examples; `n`/`p` move
+between individual matches, including multiple matches on one line. Submit an
+empty search to clear the highlights. Press `q` to undo the most recent
+search, usage filter, description toggle, or type switch; `q` from the original
+view exits. `m` opens the main documentation list, and `Q` quits directly.
+`--number` also limits each filtered view. Piped output remains plain YAML
+search results.
+
+Use an exact path or URL to view YAML from just that page, as before:
 
 ```bash
 k8s-doc --yaml /docs/concepts/workloads/controllers/deployment/
+k8s-doc --raw-yaml /docs/concepts/workloads/controllers/deployment/
 ```
 
-Some pages do not contain command or YAML examples. The script does not apply
-manifests to your cluster.
+In a terminal, `--raw-yaml` also searches YAML across pages by keyword. When
+redirected, it retains the single-page output used by existing pipelines.
+
+Redirect or pipe a keyword search to save or copy results with their source
+information. Shell redirection with `>` can overwrite an existing file.
+YAML detection depends on page markup and may miss untagged
+examples. The script does not apply manifests to your cluster.
+
+Search command examples by keyword or sentence in the same way:
+
+```bash
+k8s-doc --commands etcdctl
+k8s-doc --commands "static pod"
+k8s-doc --commands kubelet proxy --area tasks
+k8s-doc --commands cordon
+```
+
+This searches the selected documentation scope, including page text, and
+displays commands from matching pages with descriptions, sources, and
+page-level usage and options. A page-text match can be indirect. The viewer
+keeps the original search in its banner; `y`, `x`, and `z` switch between YAML,
+commands with scripts, and scripts from the original search scope; `a` shows all
+matching example types, and `e` opens the filterable list. `q` steps back
+through changes, `m` opens the main list, and `Q` exits. Loading is
+shown during searches; the first search may take a long time. Use an exact
+path or URL to extract commands from one page instead. `--number` works with
+command keyword searches too.
+
+Command keyword searches include scripts as well as command examples.
+Kubeadm phase lists are labeled as references, not complete commands. A
+leading `/` in the source identifies a subphase of the preceding phase; the
+display shows the parent and subphase together.
+The `u` filter uses usage or options documented on the source page; it does
+not guarantee that every listed item is a complete executable command.
+Command detection includes recognized tools and shell-labeled blocks, which
+may include scripts or output. It depends on documentation markup and cannot
+guarantee every command is found. Check spelling if there are no matches;
+download failures are still reported. An empty keyword search is a normal
+result; with redirected output it prints a message and exits successfully.
+Failed downloads are reported; if they leave no results, the command exits
+unsuccessfully.
+
+### Search examples across pages
+
+```bash
+k8s-doc --search "kubectl pods" -type commands --area tasks
+k8s-doc --search "kind Pod" -type yaml --number 0
+k8s-doc --search "deployment" > examples.txt
+k8s-doc --search "deployment" | pbcopy  # macOS
+k8s-doc --modules --search "kubelet" -type commands
+```
+
+Each result shows its page, heading, type, and full code block. Command and
+script results also include usage and option references from their page.
+In color-capable terminals, recognized YAML, command, and script blocks are
+highlighted in the results viewer and example details. Use `--no-color` to
+disable terminal colors. Classification depends on documentation markup.
+Keywords match the page title, path, heading, nearby description, block
+contents, or page-level usage and options for command and script results.
+Direct matches in an example appear before page-title or page-level matches;
+ties follow the documentation scope order.
+The updated example index is rebuilt on the first search after upgrading.
+`-type` accepts `all`, `commands`, `yaml`, `scripts`, or `other` (default
+`all`). The older `--search-examples` and `--example-type` names still work;
+classification is heuristic. Combine with `--area`, `--category`, or `--under`
+to limit the search. The first search downloads and indexes its scope, which
+may take considerable time and network traffic. The index is cached for seven
+days by default. Partial indexes retain successful pages and retry failures on the next
+search; warnings remain visible while results are incomplete.
+
+In a terminal, `--search` opens a selectable result list. Press `/`
+to filter by description, source, or content, Enter to view an example, and
+`q` to return to the filtered list. The header shows the search and scope;
+failed pages remain visible as an incomplete-results warning. `-n` limits
+displayed results after filtering; `-n 0` shows all. Piped output remains
+non-interactive.
+
+In the interactive actions menu (`o`), choose **Search examples across
+documentation**, enter keywords and a type, then use `/` to further filter the
+results. Example descriptions use nearby section text and identifiable content
+such as resource kinds and names or commands. Generic output labels are
+identified where possible; descriptions are heuristic and may be incomplete.
+Enter opens the full example and description. Redirected and piped results
+include source information.
 
 ### Find a heading or read one section
 
@@ -195,11 +337,41 @@ Show all headings in a page:
 k8s-doc --sections pods
 ```
 
+Show headings containing YAML in all pages matching a topic:
+
+```bash
+k8s-doc -s "static pod" -type yaml
+```
+
+The filter checks code blocks directly under each heading, not its subheadings.
+Use `commands`, `scripts`, `yaml`, `other`, or `all` (any code block); an exact
+documentation path restricts the search to that page. Results open as a list in
+a terminal and are printed when redirected. The terminal list groups headings
+by page; open a heading to see its complete source URL and section contents.
+
 Show only the section whose heading contains `scheduling`:
 
 ```bash
 k8s-doc --section scheduling /docs/concepts/workloads/pods/
 ```
+
+Search headings across pages by omitting the topic:
+
+```bash
+k8s-doc --section "kubelet proxy"
+k8s-doc --modules --section kubelet -n 0
+```
+
+All query words must occur in the heading. Scope the search with `--area`,
+`--category` or `--under`; it may take time to fetch uncached pages. Failed
+pages are reported. In a terminal, select a heading with Enter, filter with
+`/`, and return with `q`. Redirected output is text.
+
+In the interactive browser, press `s` on a page to see its headings and
+preformatted scripts, commands, and other code blocks together. Press `/` to
+filter by heading or code contents. Use Up/Down or PgUp/PgDn to navigate and
+Enter to open the section containing the selected line. Press `q` to return to
+the filtered list; Esc clears the filter.
 
 ### Browse an area or a group of pages
 
@@ -217,7 +389,8 @@ Use `--under` to show pages inside a particular docs path:
 k8s-doc --under /docs/tasks/administer-cluster/ --list
 ```
 
-By default, searches and lists show up to 100 results. Use `--number` to set a
+By default, searches and lists show up to 100 results, except YAML keyword
+searches, which show all matches. Use `--number` to set a
 different limit, or `--number 0` to show every match:
 
 ```bash
@@ -226,11 +399,23 @@ k8s-doc --under /docs/tasks/administer-cluster/ --list --number 0
 
 ### Browse interactively
 
+Browse any category directly, optionally limiting its initial page list:
+
 ```bash
-python3 k8s-doc.py --interactive
+k8s-doc --services -l -n 10
+k8s-doc --networking -l -n 20
+k8s-doc --plugins -l -n 0
 ```
 
-Use **Up/Down** or **j/k** to move, **Enter** to open a page, and **PgUp/PgDn**
+The same applies to the other category shortcuts, `--category`, `--area`, and
+`--under`. A terminal opens the browser; redirected output remains text.
+Use `-n 0` for all pages. Returning from a page preserves the current list.
+
+```bash
+python3 k8s-doc.py
+```
+
+Use **Up/Down** or **j (up) / k (down)** to move, **Enter** to open a page, and **PgUp/PgDn**
 to scroll. The browser has tabs for Documentation, Concepts, Tasks, Tutorials,
 and Reference. Useful keys include:
 
@@ -242,15 +427,18 @@ Navigate the menu with **Up/Down** and select an action with **Enter**.
 
 | Key | Action |
 | --- | --- |
-| `/` | Search or filter the visible list or current page |
+| `/` | Search page contents from the document list, or filter/search the current view |
 | `o` | Open the context-sensitive actions menu |
 | `c` | Choose a documentation category |
 | `a` | Show all documentation again |
-| `s` | Browse headings in the current document |
+| `s` | Browse and filter headings and their code blocks |
 | `e` | Choose YAML or command examples |
 | `y` / `x` | Show YAML / command examples for the current page |
+| `z` | Show script examples for the current page |
+| `PgUp` / `PgDn` | Move through example lists a page at a time |
 | `n` / `N` | Move to the next / previous search match |
 | `l` | Browse links to other Kubernetes documentation pages |
+| `?` / `h` | Open keyboard help; `q` returns to the current screen |
 | `Esc` / `Backspace` | Clear a search or return to the previous screen |
 | `q` | Return to the previous screen; quit from the main list |
 | `m` / `Home` | Jump directly to the full documentation list from any screen |
@@ -259,7 +447,7 @@ Navigate the menu with **Up/Down** and select an action with **Enter**.
 You can start the browser at a particular page:
 
 ```bash
-python3 k8s-doc.py --interactive /docs/tasks/administer-cluster/kubeadm/adding-linux-nodes/
+python3 k8s-doc.py /docs/tasks/administer-cluster/kubeadm/adding-linux-nodes/
 ```
 
 ## Command options at a glance
@@ -271,10 +459,8 @@ guide built into the script. Most commands follow this pattern:
 k8s-doc [OPTION] [TOPIC-OR-DOCUMENT-PATH]
 ```
 
-For example, `k8s-doc --commands deployment` asks for command examples from a
-page matching `deployment`. If that topic could match multiple pages, run
-`k8s-doc --find deployment` first, then use the exact page path from the
-results.
+For example, `k8s-doc --commands deployment` searches for command examples
+across matching pages. Use an exact page path for a single-page extraction.
 
 | Option | What it means |
 | --- | --- |
@@ -285,25 +471,114 @@ results.
 | `--area AREA` | Browse a major area such as `tasks` or `reference` |
 | `--category CATEGORY` | Browse a subject such as `networking` or `storage` |
 | `--under PATH` | Limit results to pages beneath a documentation path |
-| `--interactive` | Start the keyboard-driven browser |
-| `--sections` | List the headings in a page |
-| `--section NAME` | Show a single matching section |
-| `--commands` | Show recognized command examples from a page |
-| `--yaml` | View YAML examples in the regular document viewer |
-| `--raw-yaml` | Print only YAML examples and their descriptions |
+| `--sections` | List headings in a page, or filter headings across matching pages with `-type` |
+| `--section NAME` | Find headings globally, or show a section in the given page |
+| `--commands` | Find command examples by keyword, or show examples from an exact page path |
+| `--yaml` | Find YAML across pages by keyword, or view YAML from an exact page path |
+| `--raw-yaml` | Browse YAML in a terminal; print single-page YAML when redirected |
 | `--number COUNT` | Set the maximum results; `0` means show all |
 | `--refresh` | Refresh the docs index and fetch visited pages from the website |
 | `--no-page-cache` | Fetch a page without reading or updating its local cache |
 | `--cache-info` | Show how much local cache is being used |
+| `--cache-days DAYS` | Set normal cache expiry, or use `default` to restore defaults |
 | `--clear-cache` | Delete the locally cached index and pages |
-| `--no-intro` | Hide the first paragraph when displaying an article |
+| `--search QUERY` | Search example blocks across pages |
+| `-type TYPE` | Limit example searches or section headings by example type |
+| `--doc-version VERSION` | Use an archived documentation version |
+| `--download-all` | Download all pages of the selected version for offline use |
+| `--offline` | Browse available downloaded pages without network access |
+| `--history` | Browse recently visited pages for the selected version |
+| `--no-color` | Disable terminal colors |
+
+## Interactive Browsing: Keybindings
+
+k8s-doc supports multiple keybinding modes to suit your workflow preferences.
+
+### Quick Reference
+
+The following keys work in all modes:
+
+- **Navigation**: ↑ or j for up; ↓ or k for down (and other mode-specific keys)
+- **Select**: Enter
+- **Back**: Escape or Backspace
+- **Quit**: q
+- **Help**: ? or h
+- **Main Menu**: m or Home
+- **Actions Menu**: o
+- **Search Content**: /
+- **Sections**: s
+- **Examples**: e
+- **Links**: l
+
+### Available Keybinding Modes
+
+k8s-doc supports four keybinding modes to match your editing style:
+
+1. **Normal Mode** (default): Arrow keys + j/k
+2. **Vim Mode**: j/k navigation + arrow keys as backup
+3. **Vim Right-Hand Mode**: j/k and l for navigation
+4. **Emacs Mode**: Ctrl-style navigation (Ctrl+n/p/f/b equivalents)
+
+### Configuration
+
+To change your keybinding mode, edit `~/.k8s-doc/config.ini`:
+
+```ini
+[keybindings]
+mode = vim_righthand
+```
+
+Supported modes: `normal`, `vim`, `vim_righthand`, `emacs`
+
+In every mode, `j` moves up and `k` moves down, including when custom
+bindings are configured. This is the reverse of traditional Vim navigation.
+For direct views opened in `less`, the `lesskey` utility is needed to apply
+the same directions; otherwise the pager warns that its keys may differ.
+
+For complete keybinding details, see [KEYBINDINGS.md](KEYBINDINGS.md).
+
+## Versions, offline browsing, and saved pages
+
+Use `--doc-version 1.34` to select an archived version. The selected archive
+must be available on the Kubernetes documentation site.
+
+```bash
+k8s-doc --doc-version 1.34 --download-all
+k8s-doc --doc-version 1.34 --offline
+```
+
+An entire download may take substantial time and disk space. Failed pages are
+reported; repeat `--download-all` to resume. Available pages can be browsed
+offline after a partial download, with an incomplete-results warning.
+Details are saved in the selected version's `offline/.../download-errors.log`.
+`--offline` reads the saved sitemap and pages without network access; missing
+pages produce errors. Use the same `--doc-version` when downloading and browsing.
+To transfer a download, copy `~/.cache/k8s-doc/offline/` to the same location
+on the target machine and select the same documentation version.
+The offline download is
+separate from the normal cache and is not removed by `--clear-cache`.
+In a terminal, a single progress bar shows the percentage of pages processed,
+including pages already downloaded and failures; consult the final summary.
+Without an archived version, use `k8s-doc --download-all` followed by
+`k8s-doc --offline`.
+
+Use the actions menu to browse history, or run `--history`. In a terminal,
+Enter opens a page and `q` returns to the list; piped output remains plain
+text. History keeps the last 100 distinct pages in
+`~/.local/share/k8s-doc/state.json`, separated by documentation version when
+displayed, and is not deleted by `--clear-cache`.
 
 ## Caching and connectivity
 
-The script caches the English Kubernetes documentation sitemap for 24 hours.
-Visited documentation pages are gzip-compressed and cached for up to seven
-days, with a maximum page-cache size of 64 MiB. Older cached pages are removed
-when the size limit is reached.
+By default, the script caches the English Kubernetes documentation sitemap for
+24 hours and pages and search indexes for seven days. `--cache-days 365` sets
+all normal cache expiry periods to 365 days; `--cache-days default` restores
+the defaults. The setting persists across runs and `--clear-cache`.
+
+Page expiry is measured from last use; indexes expire from creation. Expired
+data is refreshed when needed rather than cleaned on a schedule. The page
+cache has a 64 MiB limit, so pages may be evicted sooner. Offline downloads
+are separate and never expire due to this setting.
 
 The cache is stored under:
 
@@ -314,28 +589,37 @@ The cache is stored under:
 └── pages/
 ```
 
-Full-text indexes are scoped to the selected page set and expire after seven
-days. `--cache-info` includes their size, and `--clear-cache` removes them
+Full-text indexes are scoped to the selected page set. `--cache-info` includes
+their size and current expiry periods, and `--clear-cache` removes them
 along with the sitemap and cached pages. `--no-page-cache` applies to cached
 individual pages; it does not bypass a previously saved full-text index.
 
-The cache is not a complete offline copy of Kubernetes documentation. The
-script needs internet access to obtain the initial sitemap and to read pages
-that are not cached. A previously cached page may still be available if a
-later request cannot reach the website.
+The normal cache is not a complete offline copy of Kubernetes documentation.
+Use `--download-all` and `--offline` for that. Without an offline download,
+the script needs internet access for the initial sitemap and uncached pages.
+A previously cached page may still be available if a later request fails.
 
 Cache commands:
 
 ```bash
 python3 k8s-doc.py --cache-info
+python3 k8s-doc.py --cache-days 365
+python3 k8s-doc.py --cache-days default
+python3 k8s-doc.py init
 python3 k8s-doc.py --refresh --find deployment
 python3 k8s-doc.py --clear-cache
 ```
 
+Initialization is optional. It warms the normal 64 MiB page cache, so older
+pages may be evicted; it does not create an offline download or search index.
+The terminal shows one progress bar counting processed pages, including failures.
+Failed page details are appended to `~/.cache/k8s-doc/init-errors.log`, and
+initialization exits with a non-zero status if any pages fail.
+
 ## Scope and limitations
 
-- This is a terminal interface to the official Kubernetes documentation, not a
-  full local mirror.
+- This is a terminal interface to the official Kubernetes documentation; full
+  offline downloads are explicit and may require significant storage.
 - It retrieves documentation from `kubernetes.io`; cached content can become
   stale until refreshed or until its cache expires.
 - Example extraction depends on how examples are formatted in each page.
