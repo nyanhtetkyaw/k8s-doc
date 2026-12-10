@@ -886,14 +886,6 @@ def report_terminal_progress(label, number, total):
     sys.stderr.flush()
 
 
-def print_terminal_repository(stream):
-    try:
-        width = os.get_terminal_size(stream.fileno()).columns
-    except (AttributeError, OSError, ValueError):
-        width = shutil.get_terminal_size(fallback=(80, 24)).columns
-    print(REPOSITORY_URL.rjust(max(0, width - 1)), file=stream)
-
-
 def print_repository_detail(stream):
     print(colorize("Repository: " + REPOSITORY_URL, "1;36", stream), file=stream)
 
@@ -4800,6 +4792,7 @@ def build_parser():
             Examples:
               k8s-doc init               # Optionally warm the page cache
               k8s-doc --find pod
+              k8s-doc --find "static pod create" --full-text
               k8s-doc --yaml deployment
               k8s-doc --commands kubeadm
               k8s-doc --services -l -n 10
@@ -4851,7 +4844,7 @@ def build_parser():
     search_group.add_argument(
         "--full-text",
         action="store_true",
-        help="search page content by keyword (slower first run; requires --find)",
+        help='search page content (slower first run); example: --find "static pod create" --full-text',
     )
     search_group.add_argument(
         "-l",
@@ -5147,7 +5140,7 @@ def main():
     ):
         parser.error("--search cannot be combined with document browsing or page content options")
     if args.full_text and not args.find:
-        parser.error("--full-text requires --find QUERY")
+        parser.error('--full-text requires --find QUERY; example: --find "static pod create" --full-text')
     if args.interactive and args.full_text:
         parser.error(
             "--full-text is a command-line search option; use the interactive browser's "
@@ -5249,7 +5242,7 @@ def main():
             report_terminal_progress("Downloading", number, total)
         try:
             if show_progress and entries:
-                print_terminal_repository(sys.stderr)
+                print_repository_detail(sys.stderr)
                 report_download_progress(0, len(entries), None)
             try:
                 failures, available = download_offline_docs(
