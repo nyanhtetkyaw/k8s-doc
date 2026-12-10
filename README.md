@@ -569,7 +569,8 @@ on the target machine and select the same documentation version.
 The offline download is
 separate from the normal cache and is not removed by `--clear-cache`.
 In a terminal, a single progress bar shows the percentage of pages processed,
-including pages already downloaded and failures; consult the final summary.
+including pages already downloaded and failures, beneath the repository link;
+consult the final summary.
 
 Use the actions menu to browse history, or run `--history`. In a terminal,
 Enter opens a page and `q` returns to the list; piped output remains plain
@@ -621,7 +622,8 @@ python3 k8s-doc.py --clear-cache
 
 Initialization is optional. It warms the normal 64 MiB page cache, so older
 pages may be evicted; it does not create an offline download or search index.
-The terminal shows one progress bar counting processed pages, including failures.
+The terminal shows one progress bar beneath the repository link, counting
+processed pages, including failures.
 Failed page details are appended to `~/.cache/k8s-doc/init-errors.log`, and
 initialization exits with a non-zero status if any pages fail.
 
