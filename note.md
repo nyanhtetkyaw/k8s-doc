@@ -2,7 +2,7 @@
 
 **Project:** Kubernetes Documentation CLI (`k8s-doc`)  
 **Author:** [@nyanhtetkyaw](https://github.com/nyanhtetkyaw)  
-**Repository:** [Kubernetes-Documentation-CLI](https://github.com/nyanhtetkyaw/Kubernetes-Documentation-CLI/)  
+**Repository:** [k8s-doc](https://github.com/nyanhtetkyaw/k8s-doc)  
 **License:** MIT for this project's original source code; see [LICENSE](./LICENSE).
 
 ## GitHub repository description
@@ -74,7 +74,7 @@ kubernetes.io/docs.
 
 Contributions, suggestions, bug reports, and documentation improvements are
 welcome through the
-[GitHub repository](https://github.com/nyanhtetkyaw/Kubernetes-Documentation-CLI/).
+[GitHub repository](https://github.com/nyanhtetkyaw/k8s-doc).
 Useful contributions include reproducible bug reports, tests for extraction
 and search behavior, accessibility improvements, and changes that make the
 tool faster or easier to use.
@@ -105,6 +105,6 @@ a consistent way to find upstream documentation across working environments.
 
 The project is independent and is not affiliated with or sponsored by the
 Kubernetes project or CNCF. Contributions and feedback are welcome:
-https://github.com/nyanhtetkyaw/Kubernetes-Documentation-CLI/
+https://github.com/nyanhtetkyaw/k8s-doc
 
 #Kubernetes #CloudNative #DevOps #OpenSource #Python #DeveloperTools
