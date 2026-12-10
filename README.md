@@ -8,9 +8,9 @@ the official Kubernetes documentation from a terminal. Search titles and paths
 or opt in to full-text search, browse related pages, and review documented
 command and YAML examples without switching workflows.
 
-The tool does not execute example commands or apply manifests. It connects to
-a cluster only when explicitly asked to detect its version. It complements the official Kubernetes
-documentation; it does not replace it or tools such as `kubectl` and `kubeadm`.
+The tool does not execute example commands, apply manifests, or connect to a
+cluster. It complements the official Kubernetes documentation; it does not
+replace it or tools such as `kubectl` and `kubeadm`.
 
 This project is independently maintained and is not affiliated with, endorsed
 by, or sponsored by Kubernetes or the Cloud Native Computing Foundation
@@ -27,7 +27,7 @@ by, or sponsored by Kubernetes or the Cloud Native Computing Foundation
 - Extract YAML and recognized shell-command examples from a page.
 - Search code examples across pages, filter by type and scope, and copy or export them.
 - Download a documentation version for offline use and revisit browsing history.
-- Select a documentation version manually or detect the server version with `kubectl`.
+- Optionally select an archived documentation version.
 - Show page sections and individual sections.
 - Cache the documentation index and visited pages to reduce repeat downloads.
 - Use Python's standard library without installing third-party packages.
@@ -40,8 +40,9 @@ by, or sponsored by Kubernetes or the Cloud Native Computing Foundation
 - A terminal for interactive browsing. Non-interactive output modes can also
   be used in scripts and pipelines.
 
-The script uses Python's standard library. There is no package installation
-step.
+The script uses Python's standard library. Keep `k8s-doc.py` and
+`k8s_doc_config.py` together to use configurable keybindings. There is no
+third-party package installation step.
 
 ## Quick start
 
@@ -68,10 +69,11 @@ directory:
 
 ```bash
 sudo install -m 755 k8s-doc.py /usr/local/bin/k8s-doc
+sudo install -m 644 k8s_doc_config.py /usr/local/bin/k8s_doc_config.py
 k8s-doc --find deployment
 ```
 
-Run the install command from the directory containing `k8s-doc.py`. It may
+Run the install commands from the directory containing both files. They may
 prompt for your password because `/usr/local/bin` is a system-wide location.
 After installing, start the interactive browser with:
 
@@ -389,8 +391,8 @@ Use `--under` to show pages inside a particular docs path:
 k8s-doc --under /docs/tasks/administer-cluster/ --list
 ```
 
-By default, searches and lists show up to 100 results, except YAML keyword
-searches, which show all matches. Use `--number` to set a
+By default, searches and lists show up to 100 results, except YAML and command
+keyword searches, which show all matches. Use `--number` to set a
 different limit, or `--number 0` to show every match:
 
 ```bash
@@ -436,6 +438,7 @@ Navigate the menu with **Up/Down** and select an action with **Enter**.
 | `y` / `x` | Show YAML / command examples for the current page |
 | `z` | Show script examples for the current page |
 | `PgUp` / `PgDn` | Move through example lists a page at a time |
+| `g` / `G` | Jump to the beginning / end when reading a page, section, or keyword-example results |
 | `n` / `N` | Move to the next / previous search match |
 | `l` | Browse links to other Kubernetes documentation pages |
 | `?` / `h` | Open keyboard help; `q` returns to the current screen |
@@ -492,7 +495,8 @@ across matching pages. Use an exact page path for a single-page extraction.
 
 ## Interactive Browsing: Keybindings
 
-k8s-doc supports multiple keybinding modes to suit your workflow preferences.
+The main browser supports configurable keybindings. Keyword-example results
+and external pagers use their own shortcuts.
 
 ### Quick Reference
 
@@ -517,7 +521,7 @@ k8s-doc supports four keybinding modes to match your editing style:
 1. **Normal Mode** (default): Arrow keys + j/k
 2. **Vim Mode**: j/k navigation + arrow keys as backup
 3. **Vim Right-Hand Mode**: j/k and l for navigation
-4. **Emacs Mode**: Ctrl-style navigation (Ctrl+n/p/f/b equivalents)
+4. **Emacs Mode**: Ctrl+p / Ctrl+n for up / down
 
 ### Configuration
 
@@ -532,6 +536,9 @@ Supported modes: `normal`, `vim`, `vim_righthand`, `emacs`
 
 In every mode, `j` moves up and `k` moves down, including when custom
 bindings are configured. This is the reverse of traditional Vim navigation.
+Mode-specific keys apply to the main browser, not the keyword-example results
+viewer. In right-hand mode, `l` moves down in lists but opens links on a page;
+`o` opens the actions menu.
 For direct views opened in `less`, the `lesskey` utility is needed to apply
 the same directions; otherwise the pager warns that its keys may differ.
 
@@ -539,13 +546,17 @@ For complete keybinding details, see [KEYBINDINGS.md](KEYBINDINGS.md).
 
 ## Versions, offline browsing, and saved pages
 
-Use `--doc-version 1.34` to select an archived version. The selected archive
-must be available on the Kubernetes documentation site.
+For the current Kubernetes documentation, download once while online, then
+browse offline:
 
 ```bash
-k8s-doc --doc-version 1.34 --download-all
-k8s-doc --doc-version 1.34 --offline
+k8s-doc --download-all
+k8s-doc --offline
 ```
+
+`--doc-version` is optional: use it only if you need an available archived
+version. For example, use `--doc-version 1.34` with both commands to download
+and browse the 1.34 archive instead.
 
 An entire download may take substantial time and disk space. Failed pages are
 reported; repeat `--download-all` to resume. Available pages can be browsed
@@ -559,8 +570,6 @@ The offline download is
 separate from the normal cache and is not removed by `--clear-cache`.
 In a terminal, a single progress bar shows the percentage of pages processed,
 including pages already downloaded and failures; consult the final summary.
-Without an archived version, use `k8s-doc --download-all` followed by
-`k8s-doc --offline`.
 
 Use the actions menu to browse history, or run `--history`. In a terminal,
 Enter opens a page and `q` returns to the list; piped output remains plain
