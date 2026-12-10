@@ -41,6 +41,8 @@ just to print pages, but to make common documentation tasks easy to discover:
 - See command-line options that are explicitly mentioned on a page, without
   implying that the list is complete or applies to every command.
 - Reuse local caches to reduce repeat downloads.
+- Download documentation for offline browsing, with failed pages reported
+  so they can be retried.
 - Use an interactive browser or ordinary command-line output.
 
 The tool keeps upstream documentation pages visible as the source of the
@@ -92,7 +94,8 @@ without leaving the terminal.
 With this independent, documentation-only Python tool, you can search
 Kubernetes documentation by title or path, optionally search within page
 content, browse related pages and sections, and find documented command and
-YAML examples. Local caching helps make repeat lookups quicker.
+YAML examples. Local caching helps make repeat lookups quicker, and
+documentation can be downloaded for offline browsing.
 
 The goal is a straightforward reference tool: show documentation and its
 source, without requiring extra Python packages. It does not run commands or
