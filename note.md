@@ -84,30 +84,3 @@ tool faster or easier to use.
 Please keep the tool documentation-focused, preserve clear links to upstream
 Kubernetes pages, and avoid presenting extracted examples or option references
 as complete or universally applicable.
-
-## LinkedIn post draft
-
-I built **Kubernetes Documentation CLI (`k8s-doc`)** to make a frequent part
-of Kubernetes work more convenient: finding and reviewing documentation
-without leaving the terminal.
-
-With this independent, documentation-only Python tool, you can search
-Kubernetes documentation by title or path, optionally search within page
-content, browse related pages and sections, and find documented command and
-YAML examples. Local caching helps make repeat lookups quicker, and
-documentation can be downloaded for offline browsing.
-
-The goal is a straightforward reference tool: show documentation and its
-source, without requiring extra Python packages. It does not run commands or
-apply manifests; users stay in control of what they choose to use.
-
-I developed it by iterating on practical terminal workflows, including clearer
-example descriptions, easier navigation, content search, and reusable caching.
-I hope it helps make everyday Kubernetes lookups more convenient and supports
-a consistent way to find upstream documentation across working environments.
-
-The project is independent and is not affiliated with or sponsored by the
-Kubernetes project or CNCF. Contributions and feedback are welcome:
-https://github.com/nyanhtetkyaw/k8s-doc
-
-#Kubernetes #CloudNative #DevOps #OpenSource #Python #DeveloperTools
