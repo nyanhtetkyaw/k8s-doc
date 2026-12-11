@@ -5067,8 +5067,6 @@ def main():
 
     if args.cache_info:
         pages, page_bytes, sitemap_bytes, content_index_bytes = page_cache_stats()
-        if sys.stdout.isatty():
-            print_repository_detail(sys.stdout)
         print("Cache directory: {}".format(CACHE_DIR))
         print("Cached documentation pages: {}".format(pages))
         print("Compressed page cache: {} / {}".format(
