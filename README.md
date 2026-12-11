@@ -648,6 +648,3 @@ documentation retrieved from [kubernetes.io/docs](https://kubernetes.io/docs/),
 which is maintained by the Kubernetes project and remains subject to its own
 terms.
 
-For the project's purpose, development background, and a LinkedIn post draft,
-see [note.md](./note.md).
-
