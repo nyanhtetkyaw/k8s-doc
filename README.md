@@ -542,7 +542,6 @@ viewer. In right-hand mode, `l` moves down in lists but opens links on a page;
 For direct views opened in `less`, the `lesskey` utility is needed to apply
 the same directions; otherwise the pager warns that its keys may differ.
 
-For complete keybinding details, see [KEYBINDINGS.md](KEYBINDINGS.md).
 
 ## Versions, offline browsing, and saved pages
 
