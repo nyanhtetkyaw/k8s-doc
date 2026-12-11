@@ -553,10 +553,6 @@ k8s-doc --download-all
 k8s-doc --offline
 ```
 
-`--doc-version` is optional: use it only if you need an available archived
-version. For example, use `--doc-version 1.34` with both commands to download
-and browse the 1.34 archive instead.
-
 An entire download may take substantial time and disk space. Failed pages are
 reported; repeat `--download-all` to resume. Available pages can be browsed
 offline after a partial download, with an incomplete-results warning.
