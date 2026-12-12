@@ -71,16 +71,3 @@ project provides a way to navigate Kubernetes documentation; it does not claim
 ownership of that documentation. The MIT license in this repository applies
 to the project's original code, not to content retrieved from
 kubernetes.io/docs.
-
-## Contributing
-
-Contributions, suggestions, bug reports, and documentation improvements are
-welcome through the
-[GitHub repository](https://github.com/nyanhtetkyaw/k8s-doc).
-Useful contributions include reproducible bug reports, tests for extraction
-and search behavior, accessibility improvements, and changes that make the
-tool faster or easier to use.
-
-Please keep the tool documentation-focused, preserve clear links to upstream
-Kubernetes pages, and avoid presenting extracted examples or option references
-as complete or universally applicable.
