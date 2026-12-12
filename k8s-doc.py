@@ -174,7 +174,9 @@ warning. Descriptions and example types are inferred from page content;
 page-level matches can be indirectly related.
 The older --search-examples and --example-type names still work.
 Recognized YAML, command, and script blocks are colored in terminal result
-and detail views; use --no-color to disable terminal colors.
+and detail views, including sections. Script highlighting is heuristic;
+mixed shell/YAML blocks can match multiple types. Long lines wrap visually.
+Use --no-color to disable terminal colors.
 Kubeadm phase lists are labeled as references, not complete commands.
 The / in a source phase list marks a subphase; the display shows its parent.
 
@@ -183,7 +185,10 @@ The / in a source phase list marks a subphase; the display shows its parent.
 
 Redirected or piped output is non-interactive. Shell redirection with > can
 overwrite an existing file; pbcopy requires macOS. Examples are not applied
-to your cluster. Redirected --raw-yaml retains its single-page output.
+to your cluster. Redirected --raw-yaml prints unique YAML blocks from one
+page, separated by ---. Recognized YAML heredocs are included without executing
+commands or expanding variables. Unseparable mixed blocks are skipped with a
+warning; no matches are reported on stderr.
 
 KEYBOARD: DOCUMENT LIST AND PAGE
 --------------------------------
@@ -228,16 +233,30 @@ DOCUMENT OPTIONS
   k8s-doc --section "kubelet proxy"  # Search headings across pages
   k8s-doc --modules --section kubelet -n 0  # Narrow heading search
   k8s-doc --sections pods           # List one page's headings
+  k8s-doc --sections "static pod"   # Choose a matching page's headings
+  k8s-doc --sections "suitable node" /docs/concepts/workloads/pods/ # Search page sections
   k8s-doc -s "static pod" -type yaml # Headings with YAML in matching pages
   k8s-doc --section scheduling /docs/concepts/workloads/pods/
   k8s-doc --no-color -y deployment  # Disable terminal colors
   k8s-doc --history                 # Reopen recently visited pages
+
+In the interactive --sections list, e opens example types and page totals.
+Choose YAML, commands, or scripts and press Enter; / filters the list.
+q returns to the previous screen. In headings, / filters, t cycles types
+including other, and ? shows shortcuts. Types may overlap; flag counts
+are unique page references outside examples. With --sections QUERY PATH, the
+filter searches headings and their own prose and examples, ignoring case and
+line breaks. Enter opens the full section; redirected output lists matching
+headings. --section QUERY PATH shows the first matching section's text, with
+heading matches preferred. Direct documentation URLs also work.
 
 Without a topic, --section finds headings containing all query words across
 the selected pages. The first search can take time; use --area, --category,
 or --under to narrow it. It reports failed pages and uses cached pages where
 available. In a terminal, Enter opens a section, / filters, and q goes back;
 headings are grouped by page, and the full source is shown when opened.
+From a selected section, s opens the source page's headings; q returns to the
+section and then to the results.
 Redirected output is plain text. With a topic, --section shows the first
 matching section in that page.
 
@@ -250,21 +269,29 @@ returns to the list. Redirected output is plain text. History is stored in
 ~/.local/share/k8s-doc/state.json. Give a topic to open it in the keyboard
 browser when using a terminal.
 
-VERSIONS AND OFFLINE USE
-------------------------
-  k8s-doc --doc-version 1.34 -f pods
+DOCUMENTATION VERSIONS AND OFFLINE USE
+--------------------------------------
+  k8s-doc --version                 # Show the k8s-doc application version
+  k8s-doc --doc-version 1.34 -f pods  # Search official Kubernetes 1.34 docs
   k8s-doc --download-all            # Download current documentation
   k8s-doc --offline                 # Browse available downloaded pages
   k8s-doc --doc-version 1.34 --download-all
   k8s-doc --doc-version 1.34 --offline
 
-For offline use, download the desired version first and copy ~/.cache/k8s-doc/offline/ to the
-same location on the target machine. Select the same --doc-version there;
-omit it on both machines for the current documentation. Offline mode does not
-fetch missing pages. The terminal progress bar counts processed pages, including
-skipped and failed pages; check the final summary. Available pages can be used
+--doc-version selects an available archived version of the official Kubernetes
+documentation, not the k8s-doc application version shown by --version.
+It requires a Kubernetes version such as 1.34; omit it for current docs.
+
+For offline use, download the documentation first. To transfer it, copy
+~/.cache/k8s-doc/offline/ to the same location on the target machine.
+Use the same --doc-version when downloading and browsing, including on the
+target machine; omit it in both commands for current docs.
+Offline mode does not fetch missing pages. The terminal progress bar counts
+processed pages, including skipped and failed pages; the final summary shows up
+to three failures and their reasons. Available pages can be used
 offline after partial failures; results are incomplete. Repeat --download-all
-to resume. Failure details are in the offline download-errors.log.
+to resume. Offline browsing does not repeat the warning. Failure details are
+in the offline download-errors.log.
 
 CACHE AND TROUBLESHOOTING
 -------------------------
@@ -324,7 +351,8 @@ DOC_AREAS = ("documentation", "concepts", "tasks", "tutorials", "reference")
 COMMAND_NAMES = (
     "kubectl|kubeadm|kubelet|kube-proxy|kube-apiserver|kube-controller-manager|"
     "kube-scheduler|crictl|etcd|etcdctl|etcdutl|helm|kops|kind|minikube|k3d|docker|containerd|"
-    "ctr|nerdctl|systemctl|journalctl|iptables|ipvsadm|curl|wget|openssl|cfssl"
+    "ctr|nerdctl|systemctl|journalctl|iptables|ipvsadm|curl|wget|openssl|cfssl|"
+    "ssh|mkdir|rm|cp|mv|cat"
 )
 
 
@@ -344,6 +372,7 @@ class HTMLTextParser(HTMLParser):
         self.pre_depth = 0
         self.preserve_pre = preserve_pre
         self.pre_start = None
+        self.pre_class = ""
         self.pre_ranges = []
 
     def handle_starttag(self, tag, attrs):
@@ -370,6 +399,9 @@ class HTMLTextParser(HTMLParser):
                 self.parts.append("\n")
                 if self.preserve_pre and self.pre_start is None:
                     self.pre_start = len(self.parts)
+                    self.pre_class = attrs.get("class", "")
+            elif self.pre_start is not None:
+                self.pre_class += " " + attrs.get("class", "")
 
     def handle_endtag(self, tag):
         if self.ignored_root is not None:
@@ -387,7 +419,7 @@ class HTMLTextParser(HTMLParser):
         elif tag in {"pre", "code"}:
             if tag == "pre":
                 if self.pre_start is not None:
-                    self.pre_ranges.append((self.pre_start, len(self.parts)))
+                    self.pre_ranges.append((self.pre_start, len(self.parts), self.pre_class))
                     self.pre_start = None
                 self.parts.append("\n")
             if self.pre_depth:
@@ -404,13 +436,37 @@ class HTMLTextParser(HTMLParser):
         if self.preserve_pre and self.pre_ranges:
             parts = []
             offset = 0
-            for start, end in self.pre_ranges:
+            for start, end, _ in self.pre_ranges:
                 parts.append(self.normalize_text("".join(self.parts[offset:start])))
                 parts.append(html.unescape("".join(self.parts[start:end])))
                 offset = end
             parts.append(self.normalize_text("".join(self.parts[offset:])))
             return "".join(parts).strip()
         return self.normalize_text("".join(self.parts)).strip()
+
+    def get_text_with_code_spans(self):
+        pieces, spans = [], []
+        offset = position = 0
+        for start, end, class_name in self.pre_ranges:
+            plain = strip_ansi(self.normalize_text("".join(self.parts[offset:start])))
+            code = strip_ansi(html.unescape("".join(self.parts[start:end])))
+            pieces.extend((plain, code))
+            position += len(plain)
+            if code.strip():
+                example = classify_example(code.strip(), class_name)
+                kind = "scripts" if example["kind"] == "commands" and example["is_script"] else example["kind"]
+                spans.extend((position + start, position + end, code_kind)
+                             for start, end, code_kind in example_code_spans(code, kind))
+            position += len(code)
+            offset = end
+        pieces.append(strip_ansi(self.normalize_text("".join(self.parts[offset:]))))
+        text = "".join(pieces)
+        leading = len(text) - len(text.lstrip())
+        text = text.strip()
+        return text, [
+            (max(0, start - leading), min(len(text), end - leading), kind)
+            for start, end, kind in spans if end > leading and start - leading < len(text)
+        ]
 
     @staticmethod
     def normalize_text(text):
@@ -886,10 +942,6 @@ def report_terminal_progress(label, number, total):
     sys.stderr.flush()
 
 
-def print_repository_detail(stream):
-    print(colorize("Repository: " + REPOSITORY_URL, "1;36", stream), file=stream)
-
-
 def initialize_page_cache(entries, refresh=False, workers=4, progress=None):
     if not entries:
         raise ValueError("the documentation sitemap contains no pages")
@@ -953,14 +1005,6 @@ def load_sitemap(refresh=False):
                         or type(total) is not int or total < len(entries)
                         or type(failures) is not int or not 0 <= failures <= total):
                     raise ValueError("offline sitemap is empty or invalid")
-                if len(entries) < total or failures:
-                    print(
-                        "Offline documentation is incomplete: {} of {} pages available; "
-                        "{} download requests failed. Retry --download-all while online.".format(
-                            len(entries), total, failures,
-                        ),
-                        file=sys.stderr,
-                    )
             else:
                 entries = manifest
             if not isinstance(entries, list) or not entries:
@@ -1241,30 +1285,38 @@ def extract_sections(page):
     return sections
 
 
+def normalized_section_text(text):
+    return " ".join(text.casefold().split())
+
+
 def extract_section(page, query):
     pattern = re.compile(r"<h([1-6])\b[^>]*>(.*?)</h\1>", re.I | re.S)
     fragment = article_fragment(page)
     matches = list(pattern.finditer(fragment))
-    query = query.casefold()
-    for index, match in enumerate(matches):
-        level_match, heading_html = match.groups()
-        heading = re.sub(r"<[^>]+>", "", heading_html)
-        heading = html.unescape(" ".join(heading.split()))
-        heading = strip_ansi(heading)
-        if query in heading.casefold():
+    needle = normalized_section_text(query)
+    for search_heading in (True, False):
+        for index, match in enumerate(matches):
+            level_match, heading_html = match.groups()
+            heading = re.sub(r"<[^>]+>", "", heading_html)
+            heading = html.unescape(" ".join(heading.split()))
+            heading = strip_ansi(heading)
+            next_heading = matches[index + 1].start() if index + 1 < len(matches) else len(fragment)
+            target = heading if search_heading else strip_tags(fragment[match.end():next_heading], preserve_pre=True)
+            if needle not in normalized_section_text(target):
+                continue
             end = len(fragment)
             level = int(level_match)
             for next_match in matches[index + 1:]:
                 if int(next_match.group(1)) <= level:
                     end = next_match.start()
                     break
-            body_text = strip_tags(fragment[match.end():end])
+            body_text = strip_tags(fragment[match.end():end], preserve_pre=True)
             body_text = strip_ansi(body_text)
             return "{} {}\n{}".format("#" * int(level_match), heading, body_text)
     return None
 
 
-def extract_heading_entries(page, kind=None):
+def extract_heading_entries(page, kind=None, preserve_code=False, include_spans=False, include_search_text=False):
     fragment = article_fragment(page)
     pattern = re.compile(r"<h([1-6])\b[^>]*>(.*?)</h\1>", re.I | re.S)
     matches = list(pattern.finditer(fragment))
@@ -1293,24 +1345,35 @@ def extract_heading_entries(page, kind=None):
         )
         parser = CodeBlockParser()
         parser.feed(fragment[match.end():next_heading])
-        blocks = [block for block, _, is_pre, _ in parser.blocks if is_pre and block.strip()]
-        if kind is not None and not any(
-            matches_example_type(classify_example(block, class_name), kind)
+        blocks = [
+            dict(classify_example(block, class_name), content=block)
             for block, class_name, is_pre, _ in parser.blocks if is_pre and block.strip()
+        ]
+        if kind is not None and not any(
+            matches_example_type(block, kind) for block in blocks
         ):
             continue
-        entries.append((
-            level,
-            heading,
-            blocks,
-            "{} {}\n{}".format(
-                "#" * level, heading, strip_tags(fragment[match.end():end], preserve_pre=kind is not None),
-            ),
-        ))
+        prefix = "{} {}\n".format("#" * level, heading)
+        if preserve_code:
+            body_parser = HTMLTextParser(preserve_pre=True)
+            body_parser.feed(fragment[match.end():end])
+            body, spans = body_parser.get_text_with_code_spans()
+            spans = [(start + len(prefix), stop + len(prefix), code_kind)
+                     for start, stop, code_kind in spans]
+        else:
+            body = strip_tags(fragment[match.end():end], preserve_pre=kind is not None)
+            spans = []
+        entry = (level, heading, blocks, prefix + body)
+        if include_spans:
+            entry += (spans,)
+        if include_search_text:
+            own_text = strip_tags(fragment[match.end():next_heading], preserve_pre=True)
+            entry += (normalized_section_text(own_text),)
+        entries.append(entry)
     return entries
 
 
-def search_headings(entries, query, kind=None):
+def search_headings(entries, query, kind=None, preserve_code=False):
     terms = query.casefold().split()
 
     def search_page(entry):
@@ -1322,9 +1385,12 @@ def search_headings(entries, query, kind=None):
         if not any(all(term in heading.casefold() for term in terms)
                    for _, heading in extract_sections(page)):
             return matching, None
-        for level, heading, _, content in extract_heading_entries(page, kind):
+        for level, heading, _, content, code_spans in extract_heading_entries(
+            page, kind, preserve_code=preserve_code or kind is not None, include_spans=True,
+        ):
             if all(term in heading.casefold() for term in terms):
-                matching.append(dict(entry, heading=heading, level=level, content=content))
+                matching.append(dict(entry, heading=heading, level=level, content=content,
+                                     code_spans=code_spans))
         return matching, None
 
     matches, failures = [], []
@@ -1356,9 +1422,7 @@ def extract_code_blocks(page, kind=None):
         if not block or not is_pre:
             continue
         if kind == "yaml":
-            tagged_yaml = re.search(r"(?:language-|lang-)?ya?ml", class_name, re.I)
-            looks_like_manifest = "apiVersion:" in block or re.search(r"(?m)^kind:\s*\w+", block)
-            if not (tagged_yaml or looks_like_manifest):
+            if not matches_example_type(classify_example(block, class_name), "yaml"):
                 continue
         key = normalize_code(block)
         if key not in seen:
@@ -1366,6 +1430,51 @@ def extract_code_blocks(page, kind=None):
             description = code_description(context)
             blocks.append(format_example(description, "YAML", block) if kind == "yaml" else block)
     return blocks
+
+
+def extract_raw_yaml(page):
+    parser = CodeBlockParser()
+    parser.feed(page)
+    manifests = []
+    seen = set()
+    skipped = 0
+    pattern = re.compile(
+        r"""(?m)^[^\n]*<<(?P<strip>-?)[ \t]*['"]?(?P<delimiter>[A-Za-z_]\w*)['"]?[^\n]*\n"""
+    )
+    for block, class_name, is_pre, _ in parser.blocks:
+        if not is_pre:
+            continue
+        classified = classify_example(block, class_name)
+        if not matches_example_type(classified, "yaml"):
+            continue
+        first = next((line.strip() for line in block.splitlines()
+                      if line.strip() and not line.lstrip().startswith("#") and line.strip() != "---"), "")
+        tagged_yaml = re.search(r"(?:language-|lang-)?ya?ml", class_name, re.I)
+        starts_with_command = re.match(
+            r"^(?:[$#]\s*)?(?:sudo\s+)?(?:" + COMMAND_NAMES + r"|echo|sleep|printf|grep|sed|awk)\s+",
+            first, re.I,
+        )
+        if classified["kind"] == "yaml" and (tagged_yaml or not starts_with_command):
+            candidates = [block]
+        else:
+            candidates = []
+            for match in pattern.finditer(block):
+                end = re.search(r"(?m)^[ \t]*" + re.escape(match.group("delimiter")) + r"[ \t]*$",
+                                block[match.end():])
+                if end:
+                    content = block[match.end():match.end() + end.start()]
+                    if match.group("strip"):
+                        content = "\n".join(line.lstrip("\t") for line in content.splitlines())
+                    if classify_example(content, "")["kind"] == "yaml":
+                        candidates.append(content)
+            if not candidates:
+                skipped += 1
+        for candidate in candidates:
+            manifest = candidate.strip()
+            if manifest and manifest not in seen:
+                manifests.append(manifest)
+                seen.add(manifest)
+    return manifests, skipped
 
 
 class CodeBlockParser(HTMLParser):
@@ -1380,6 +1489,7 @@ class CodeBlockParser(HTMLParser):
         self.context_parts = []
         self.context_history = []
         self.headings = [(0, heading)] if heading else []
+        self.output_spans = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -1392,6 +1502,8 @@ class CodeBlockParser(HTMLParser):
                 "is_pre": True,
                 "context": self.recent_context(),
                 "heading": self.headings[-1][1] if self.headings else "",
+                "has_output": False,
+                "has_non_output": False,
             }
             self.tag_stack.append("pre")
         elif tag == "code" and self.current is None:
@@ -1408,6 +1520,11 @@ class CodeBlockParser(HTMLParser):
             self.current["depth"] += 1
             self.current["class"] += " " + attrs.get("class", "")
             self.tag_stack.append(tag)
+        elif self.current is not None and tag == "span":
+            self.output_spans.append(
+                "go" in attrs.get("class", "").split()
+                or bool(self.output_spans and self.output_spans[-1])
+            )
         elif self.current is not None and tag == "br":
             self.current["parts"].append("\n")
         elif self.current is None and self.context_tag is None and tag in {
@@ -1417,6 +1534,8 @@ class CodeBlockParser(HTMLParser):
             self.context_parts = []
 
     def handle_endtag(self, tag):
+        if self.current is not None and tag == "span" and self.output_spans:
+            self.output_spans.pop()
         if self.current is not None and tag in {"pre", "code"}:
             if tag in self.tag_stack:
                 self.tag_stack.remove(tag)
@@ -1425,6 +1544,15 @@ class CodeBlockParser(HTMLParser):
                 text = html.unescape("".join(self.current["parts"])).strip()
                 context = " ".join(" ".join(self.current["context"].split()).split())
                 if self.current["is_pre"]:
+                    output_context = (
+                        re.match(r"^(?:where\s+|and\s+)?(?:the\s+)?output\b", context, re.I)
+                        and not re.search(r"\b(?:run|running|execute|use)\b", context, re.I)
+                        and not next(iter_commands(text, allow_yaml=True, include_shell=True), None)
+                        and not shell_heredoc(text)
+                    )
+                    if ((self.current["has_output"] and not self.current["has_non_output"])
+                            or output_context):
+                        self.current["class"] += " k8s-doc-output-only"
                     context = example_description(
                         text, self.current["class"], context, self.current["heading"]
                     )
@@ -1439,6 +1567,7 @@ class CodeBlockParser(HTMLParser):
                     self.context_parts.append(text)
                 self.current = None
                 self.tag_stack = []
+                self.output_spans = []
             return
 
         if self.context_tag == tag:
@@ -1459,6 +1588,11 @@ class CodeBlockParser(HTMLParser):
     def handle_data(self, data):
         if self.current is not None:
             self.current["parts"].append(data)
+            if data.strip() and self.current["is_pre"]:
+                if self.output_spans and self.output_spans[-1]:
+                    self.current["has_output"] = True
+                else:
+                    self.current["has_non_output"] = True
         elif self.context_tag:
             self.context_parts.append(data)
 
@@ -1477,8 +1611,8 @@ def example_description(block, class_name, context, heading):
         r"(?:example|manifest|configuration|command|script)(?:\s+shows?)?",
         context, re.I,
     ))
-    is_yaml = bool(re.search(r"(?:language-|lang-)?ya?ml", class_name, re.I)
-                   or re.search(r"(?m)^(?:apiVersion|kind|metadata|spec):", block))
+    example_kind = classify_example(block, class_name)["kind"]
+    is_yaml = example_kind == "yaml"
     if is_yaml:
         kind = re.search(r"""(?m)^kind:[ \t]*(['"]?)([A-Za-z][\w.-]*)\1[ \t]*(?:#.*)?$""", block)
         metadata = re.search(r"(?m)^metadata:\s*(?:#.*)?\n((?:[ \t]+.*\n?)*)", block)
@@ -1507,10 +1641,7 @@ def example_description(block, class_name, context, heading):
                       if line.strip() and not line.lstrip().startswith("#")), "")
         if is_output:
             label = "Output"
-        elif block.startswith("#!") or re.search(
-            r"(?:language-|lang-)(?:python|py|javascript|js|ruby|perl|powershell|ps1)\b",
-            class_name, re.I,
-        ):
+        elif example_kind == "scripts":
             label = "Script"
         elif re.match(r"^(?:[$#]\s*)?(?:sudo\s+)?(?:" + COMMAND_NAMES + r")\b", first, re.I):
             label = "Command"
@@ -1677,12 +1808,13 @@ def normalize_code(text):
     return "\n".join(" ".join(line.split()) for line in text.splitlines()).strip()
 
 
-def iter_commands(block):
-    command_pattern = re.compile(r"^(?:[$#]\s*)?(?:sudo\s+)?(" + COMMAND_NAMES + r")\b", re.I)
+def iter_commands(block, allow_yaml=False, include_shell=False):
+    names = COMMAND_NAMES + ("|echo|sleep|printf|grep|sed|awk" if include_shell else "")
+    command_pattern = re.compile(r"^(?:[$#]\s*)?(?:sudo\s+)?(" + names + r")\b", re.I)
     yaml_pattern = re.compile(
         r"(?m)^\s*(?:apiVersion|kind|metadata|spec|data|items|selector|labels|annotations):"
     )
-    if yaml_pattern.search(block):
+    if not allow_yaml and yaml_pattern.search(block):
         return
     pending = None
     for line in block.splitlines():
@@ -1707,9 +1839,8 @@ def iter_commands(block):
         match = command_pattern.match(command)
         if not match:
             continue
-        command = re.sub(r"^(?:[$#]\s*)", "", command)
         if command[match.end():].strip():
-            yield command
+            yield re.sub(r"^(?:[$#]\s*)", "", command)
 
     if pending:
         command = pending.rstrip("\\").rstrip()
@@ -1718,13 +1849,26 @@ def iter_commands(block):
             yield command
 
 
+def shell_heredoc(block):
+    match = re.search(r"(?m)^\s*(?:[$#]\s*)?[A-Za-z_./][\w./-]*[^\n]*<<-?\s*['\"]?([A-Za-z_]\w*)['\"]?", block)
+    return bool(match and re.search(r"(?m)^\s*" + re.escape(match.group(1)) + r"\s*$", block))
+
+
 def extract_commands(blocks):
     commands = []
     seen = set()
-    for block, _, is_pre, context in blocks:
-        if not is_pre:
+    for block, class_name, is_pre, context in blocks:
+        if not is_pre or "k8s-doc-output-only" in class_name.split():
             continue
-        for command in iter_commands(block):
+        classified = classify_example(block, class_name)
+        if shell_heredoc(block) and classified["kind"] != "yaml":
+            found = [block]
+        else:
+            found = iter_commands(
+                block, include_shell=bool(re.search(r"(?:language-|lang-)(?:bash|sh|shell|console)\b",
+                                                    class_name, re.I)),
+            )
+        for command in found:
             key = " ".join(command.split())
             if key.lower() not in seen:
                 seen.add(key.lower())
@@ -1736,34 +1880,69 @@ def extract_commands(blocks):
 def classify_example(block, class_name):
     yaml_pattern = re.compile(r"(?m)^\s*(?:apiVersion|kind|metadata|spec):")
     shell_block = re.search(r"(?:language-|lang-)(?:bash|sh|shell|console)\b", class_name, re.I)
-    has_commands = next(iter_commands(block), None) is not None
-    if re.search(r"(?:language-|lang-)?ya?ml", class_name, re.I) or yaml_pattern.search(block):
+    tagged_yaml = re.search(r"(?:language-|lang-)?ya?ml", class_name, re.I)
+    tagged_script = re.search(
+        r"(?:language-|lang-)(?:python|py|javascript|js|ruby|perl|powershell|ps1)\b",
+        class_name, re.I,
+    )
+    manifest = yaml_pattern.search(block)
+    output_only = "k8s-doc-output-only" in class_name.split()
+    first_line = next((line.strip() for line in block.splitlines()
+                       if line.strip() and not line.lstrip().startswith("#") and line.strip() != "---"), "")
+    heredoc = (not tagged_yaml and (shell_block or not yaml_pattern.match(first_line))
+               and shell_heredoc(block))
+    shell_loop = (not tagged_yaml and not manifest
+                  and re.search(r"(?m)^\s*for\b[^\n]*\b(?:in|do)\b", block)
+                  and re.search(r"(?m)^\s*done(?:\s*(?:;|#.*))?\s*$", block))
+    has_commands = next(iter_commands(block, allow_yaml=bool(shell_block or heredoc)), None) is not None
+    if output_only and not tagged_yaml and not manifest:
+        return {"kind": "other", "is_command": False, "is_script": False, "is_yaml": False}
+    if tagged_yaml:
+        kind = "yaml"
+    elif tagged_script:
+        kind = "scripts"
+    elif manifest and (yaml_pattern.match(first_line) or not (shell_block or heredoc)):
         kind = "yaml"
     elif block.startswith("#!"):
         kind = "scripts"
     elif has_commands:
         kind = "commands"
-    elif re.search(r"(?:language-|lang-)(?:bash|sh|shell|python|py|javascript|js|ruby|perl|powershell|ps1)\b", class_name, re.I):
+    elif shell_loop or heredoc:
+        kind = "scripts"
+    elif shell_block:
         kind = "scripts"
     else:
         kind = "other"
     script_lines = [line for line in block.splitlines() if line.strip() and not line.lstrip().startswith("#")]
     return {
         "kind": kind,
-        "is_command": kind == "commands" or (kind == "scripts" and bool(has_commands or shell_block)),
-        "is_script": kind == "scripts" or bool(shell_block and len(script_lines) > 1),
+        "is_command": kind == "commands" or (kind == "scripts" and bool(has_commands or shell_block or shell_loop or heredoc)),
+        "is_script": kind == "scripts" or (kind != "yaml" and bool(shell_block and len(script_lines) > 1)) or bool(shell_loop or heredoc),
+        "is_yaml": kind == "yaml" or bool(manifest and kind != "yaml" and (shell_block or heredoc)),
     }
 
 
 def matches_example_type(item, kind):
     return (
         kind == "all" or item["kind"] == kind
+        or (kind == "yaml" and item.get("is_yaml"))
         or (kind == "scripts" and item.get("is_script"))
         or (kind == "commands" and item.get("is_command"))
         or (kind == "commands_scripts" and (
             item["kind"] in {"commands", "scripts"} or item.get("is_command") or item.get("is_script")
         ))
     )
+
+
+def example_types(item):
+    types = []
+    if matches_example_type(item, "commands"):
+        types.append("commands")
+    if matches_example_type(item, "scripts"):
+        types.append("scripts")
+    if matches_example_type(item, "yaml"):
+        types.append("yaml")
+    return types or ["other"]
 
 
 def extract_page_examples(page, document):
@@ -1792,7 +1971,7 @@ def extract_page_examples(page, document):
                 "title": document["title"],
                 "path": document["path"],
                 "url": document["url"],
-                "heading": heading,
+                "heading": descriptive_heading or heading,
                 **classify_example(block, class_name),
                 "content": block,
                 "description": code_description(context),
@@ -1808,7 +1987,7 @@ def search_examples(entries, query, kind="all", refresh=False, progress=None, in
         scope += "\noffline:" + str(os.path.getmtime(manifest))
     digest = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:16]
     yaml_only = include_page_text and kind == "yaml"
-    version = "v10-yaml" if yaml_only else ("v10-text" if include_page_text else "v10")
+    version = "v12-yaml" if yaml_only else ("v12-text" if include_page_text else "v12")
     path = os.path.join(CACHE_DIR, "examples-index-{}-{}.json.gz".format(version, digest))
     cached = None
     if not refresh:
@@ -1864,7 +2043,7 @@ def search_examples(entries, query, kind="all", refresh=False, progress=None, in
                     continue
                 page_examples = extract_page_examples(page, entry)
                 if yaml_only:
-                    page_examples = [item for item in page_examples if item["kind"] == "yaml"]
+                    page_examples = [item for item in page_examples if matches_example_type(item, "yaml")]
                 examples.extend(page_examples)
                 if not yaml_only:
                     page_options[entry["url"]] = extract_command_options(page)
@@ -2042,13 +2221,39 @@ def format_search_example(item, include_details=True):
     return result
 
 
+def example_code_spans(content, kind):
+    if kind != "scripts":
+        return [(0, len(content), kind)] if content else []
+    spans = []
+    position = 0
+    pattern = re.compile(r"(?m)^[^\n]*<<-?\s*['\"]?([A-Za-z_]\w*)['\"]?[^\n]*\n")
+    for opening in pattern.finditer(content):
+        if opening.start() < position:
+            continue
+        closing = re.search(r"(?m)^\s*" + re.escape(opening.group(1)) + r"\s*$",
+                            content[opening.end():])
+        if not closing:
+            continue
+        body_end = opening.end() + closing.start()
+        if not re.search(r"(?m)^\s*(?:apiVersion|kind|metadata|spec):", content[opening.end():body_end]):
+            continue
+        spans.append((position, opening.end(), kind))
+        spans.append((opening.end(), body_end, "yaml"))
+        position = body_end
+    if position < len(content):
+        spans.append((position, len(content), kind))
+    return spans
+
+
 def search_example_code_span(item):
     if item["kind"] not in {"yaml", "commands", "scripts"}:
         return []
     prefix, phases = search_example_prefix(item)
     if phases:
         return []
-    return [(len(prefix), len(prefix) + len(item["content"]), item["kind"])]
+    code_kind = "scripts" if item["kind"] == "commands" and item.get("is_script") else item["kind"]
+    return [(len(prefix) + start, len(prefix) + end, kind)
+            for start, end, kind in example_code_spans(item["content"], code_kind)]
 
 
 def example_list_label(item):
@@ -2062,7 +2267,7 @@ def example_list_label(item):
     if item["kind"] == "yaml":
         description = re.sub(r"^yaml\s+output:\s*", "Output: ", description, count=1, flags=re.I)
     return "{} | {} | {} | {}".format(
-        item["kind"].upper(), description_preview(description),
+        "/".join(kind.upper() for kind in example_types(item)), description_preview(description),
         item["path"], item["heading"] or "(no heading)",
     )
 
@@ -2419,17 +2624,37 @@ def wrap_example_text(text, width, spans, break_long_words=True):
                 ranges.append((len(source[:left].expandtabs()),
                                len(source[:right].expandtabs()), kind))
             current += 1
+        styled_ranges = []
+        for start, end, kind in ranges:
+            position = start
+            for segment, style in example_syntax_segments(expanded[start:end], kind):
+                if segment:
+                    styled_ranges.append((position, position + len(segment), style))
+                position += len(segment)
         position = 0
         for part in wrapped:
             line_spans.append([
-                (max(start, position) - position, min(end, position + len(part)) - position, kind)
-                for start, end, kind in ranges
+                (max(start, position) - position, min(end, position + len(part)) - position, style)
+                for start, end, style in styled_ranges
                 if start < position + len(part) and end > position
             ])
             lines.append(part)
             position += len(part)
         offset += len(source_with_end)
     return lines, line_spans, source_lines
+
+
+SCRIPT_TOKENS = re.compile(
+    r"""(?P<comment>(?<![\w/$])\#[^\n]*)|"""
+    r"""(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|"""
+    r"""(?P<variable>\$(?:\{[^}]*\}|[A-Za-z_][\w]*|[0-9@*?#$!]))|"""
+    r"""(?P<flag>(?<![\w-])--?[A-Za-z][\w-]*)|(?P<word>\b[A-Za-z_]\w*\b)"""
+)
+SCRIPT_KEYWORDS = frozenset(
+    "for in do done if then elif else fi case esac while until function select "
+    "def class import from as try except finally raise with return lambda pass "
+    "break continue True False None".split()
+)
 
 
 def example_syntax_segments(text, kind):
@@ -2439,10 +2664,30 @@ def example_syntax_segments(text, kind):
         value_style = curses.color_pair(10)
         punctuation_style = curses.color_pair(11)
         special_style = curses.color_pair(12)
+        flag_style = curses.color_pair(9) | curses.A_BOLD
     except curses.error:
-        command_style = key_style = value_style = punctuation_style = special_style = 0
-    if kind in {"commands", "scripts"}:
+        command_style = key_style = value_style = punctuation_style = special_style = flag_style = 0
+    if kind == "commands":
         return [(text, command_style)]
+    if kind == "scripts":
+        segments = []
+        position = 0
+        for token in SCRIPT_TOKENS.finditer(text):
+            style = {
+                "comment": curses.A_DIM,
+                "string": value_style,
+                "variable": key_style,
+                "flag": flag_style,
+            }.get(token.lastgroup)
+            if token.lastgroup == "word":
+                style = special_style if token.group() in SCRIPT_KEYWORDS else None
+            if style is None:
+                continue
+            segments.append((text[position:token.start()], command_style))
+            segments.append((token.group(), style))
+            position = token.end()
+        segments.append((text[position:], command_style))
+        return segments
     if kind != "yaml":
         return [(text, 0)]
     match = re.match(r"^(\s*)(-\s+)?([^:#\s][^:]*)(:)(\s*)(.*)$", text)
@@ -2456,11 +2701,8 @@ def example_syntax_segments(text, kind):
 
 def draw_example_line(line, code_ranges, matches, write):
     styles = [0] * len(line)
-    for start, end, kind in code_ranges:
-        position = start
-        for segment, style in example_syntax_segments(line[start:end], kind):
-            styles[position:position + len(segment)] = [style] * len(segment)
-            position += len(segment)
+    for start, end, style in code_ranges:
+        styles[start:end] = [style] * (end - start)
     for start, end, style in matches:
         styles[start:end] = [style] * (end - start)
     start = 0
@@ -2533,16 +2775,6 @@ def example_search_browser(stdscr, matches, query, limit, refresh, initial_failu
                 if first_match_row is not None:
                     positions.append(first_match_row)
         return positions, highlights
-
-    def example_types(item):
-        types = []
-        if item["kind"] == "commands" or item.get("is_command"):
-            types.append("commands")
-        if item["kind"] == "scripts" or item.get("is_script"):
-            types.append("scripts")
-        if item["kind"] == "yaml":
-            types.append("yaml")
-        return types or ["other"]
 
     def visible_results():
         terms = example_filter.casefold().split()
@@ -2653,9 +2885,6 @@ def example_search_browser(stdscr, matches, query, limit, refresh, initial_failu
     def draw():
         nonlocal lines, line_code_spans, source_lines, wrapped_width, search_positions, search_index, highlight_rows, header_height, scroll
         height, width = stdscr.getmaxyx()
-        repo_url = " " + REPOSITORY_URL.split("://", 1)[-1]
-        # Reserve space for repo URL on first line if width allows
-        repo_len = len(repo_url) if width > 100 else 0
         
         # Mode indicator showing active filters
         mode_indicator = "{}".format(kind.upper())
@@ -2663,7 +2892,7 @@ def example_search_browser(stdscr, matches, query, limit, refresh, initial_failu
             mode_indicator += " [usage only]"
         
         header = textwrap.wrap(
-            " K8S DOC | {} | {} results for '{}'".format(mode_indicator, kind.upper(), query), width=max(1, width - 1 - repo_len),
+            " K8S DOC | {} | {} results for '{}'".format(mode_indicator, kind.upper(), query), width=max(1, width - 1),
             replace_whitespace=False, drop_whitespace=False,
         ) or [""]
         if type_summary:
@@ -2672,11 +2901,6 @@ def example_search_browser(stdscr, matches, query, limit, refresh, initial_failu
             header += textwrap.wrap(" Filter: " + example_filter, width=max(1, width - 1))
         if height >= 8:
             header.append("-" * max(1, width - 1))
-        # Add repository URL to the first line if there's room
-        if repo_len > 0 and header:
-            first_line = header[0]
-            if len(first_line) + repo_len < width:
-                header[0] = first_line.ljust(width - 1 - repo_len) + repo_url
         header = header[:max(1, height - 4)]
         header_height = len(header)
         if width != wrapped_width:
@@ -2983,6 +3207,9 @@ def keyboard_browser(
     return_to_example_viewer=False,
     initial_saved_pages=False,
     initial_heading_results=None,
+    initial_sections=False,
+    initial_section_results=False,
+    initial_section_filter="",
 ):
     curses.curs_set(0)
     stdscr.keypad(True)
@@ -3040,13 +3267,19 @@ def keyboard_browser(
     content_code_spans = []
     content_scroll = 0
     sections = []
-    section_filter = ""
+    section_filter = initial_section_filter
+    section_kind = "all"
+    section_examples = None
+    section_return_screen = "article"
+    section_return_document_state = None
+    section_return_example_state = None
     section_selected = 0
     section_offset = 0
     content_stack = []
     document_stack = []
     search = ""
     example_selected = 0
+    examples_return_screen = "article"
     example_items = []
     example_item_selected = 0
     example_filter = ""
@@ -3290,27 +3523,45 @@ def keyboard_browser(
             len(results), failures
         ) if failures else "{} results{}.".format(len(results), " (cached index)" if reused else "")
 
+    def section_example_type(block):
+        labels = [block["kind"].upper()]
+        if block["kind"] == "commands" and block["is_script"]:
+            labels.append("SCRIPT")
+        elif block["kind"] == "scripts" and block["is_command"]:
+            labels.append("COMMAND")
+        if block["kind"] != "yaml" and block.get("is_yaml"):
+            labels.append("YAML")
+        return "/".join(labels)
+
     def visible_sections():
-        needle = section_filter.casefold()
+        needle = normalized_section_text(section_filter)
         lines = []
-        width = max(1, stdscr.getmaxyx()[1] - 1)
-        for level, heading, blocks, text in sections:
-            heading_matches = not needle or needle in heading.casefold()
-            matching_blocks = blocks if heading_matches else [
-                block for block in blocks if needle in block.casefold()
-            ]
-            if not heading_matches and not matching_blocks:
+        for level, heading, blocks, text, spans, search_text in sections:
+            if not needle and heading.casefold().strip(": ") in {"note", "caution", "warning"} and not blocks:
                 continue
-            # Show the heading with clear visual marker
-            lines.append(("{}▸ {}".format("  " * (level - 1), heading), heading, text))
-            # Show matching code blocks with visual indicator
+            heading_matches = not needle or needle in normalized_section_text(heading)
+            text_matches = bool(needle and needle in search_text)
+            typed_blocks = [block for block in blocks if matches_example_type(block, section_kind)]
+            matching_blocks = [
+                block for block in typed_blocks
+                if heading_matches or needle in normalized_section_text(block["content"])
+            ]
+            if section_kind != "all" and text_matches and not matching_blocks:
+                matching_blocks = typed_blocks
+            if ((section_kind != "all" and not matching_blocks)
+                    or (not heading_matches and not matching_blocks and not text_matches)):
+                continue
+            lines.append(("{}▸ {}".format("  " * (level - 1), heading), heading, text, False, spans))
             for block in matching_blocks:
-                for code_line in block.splitlines():
-                    wrapped = textwrap.wrap(
-                        "    └─ " + code_line, width=width, replace_whitespace=False,
-                        drop_whitespace=False,
-                    ) or [""]
-                    lines.extend((line, heading, text) for line in wrapped)
+                code_lines = [line.strip() for line in block["content"].splitlines() if line.strip()]
+                preview = next((line for line in code_lines if needle and needle in normalized_section_text(line)), code_lines[0])
+                label = "{}  [{}] {}".format("  " * level, section_example_type(block), preview)
+                prefix = "{}\n\nSource: {}\n\n".format(heading, current_document["url"])
+                detail = prefix + block["content"]
+                code_kind = "scripts" if block["kind"] == "commands" and block["is_script"] else block["kind"]
+                spans = [(len(prefix) + start, len(prefix) + end, kind)
+                         for start, end, kind in example_code_spans(block["content"], code_kind)]
+                lines.append((label, heading, detail, True, spans))
         return lines
 
     def visible_links():
@@ -3353,9 +3604,9 @@ def keyboard_browser(
             )
         )
         current_title = title
-        if code_spans:
+        if code_spans is not None:
             content_lines, content_code_spans, _ = wrap_example_text(
-                text, max(20, stdscr.getmaxyx()[1] - 2), code_spans, break_long_words=False,
+                text, max(1, stdscr.getmaxyx()[1] - 2), code_spans,
             )
         else:
             content_lines = wrap_for_terminal(text, stdscr.getmaxyx()[1] - 2)
@@ -3365,6 +3616,50 @@ def keyboard_browser(
         search_matches = []
         current_match = -1
         screen = content_screen
+
+    def is_section_content():
+        return bool(content_stack and (
+            content_stack[-1][0] == "sections"
+            or (content_stack[-1][0] == "example_items" and example_list_is_sections)
+        ))
+
+    def restore_content():
+        nonlocal screen, current_title, content_lines, content_code_spans, content_scroll
+        nonlocal search, search_matches, current_match, status
+        (
+            screen, current_title, content_lines, content_code_spans, content_scroll,
+            search, search_matches, current_match,
+        ) = content_stack.pop()
+        if screen == "examples":
+            status = "Choose YAML, command, or script examples."
+        elif screen == "sections":
+            status = "Enter opens a section or example; / searches; t changes type."
+        elif screen == "example_items":
+            status = "Press / to filter {}.".format(
+                "sections" if example_list_is_sections else "examples",
+            )
+        elif screen == "article":
+            status = "Enter headings with s; press e for examples; q returns to results."
+
+    def leave_sections():
+        nonlocal screen, status, current_document, current_page, sections, document_links
+        nonlocal section_return_document_state, section_return_example_state
+        nonlocal example_items, example_item_selected, example_filter, example_filter_history
+        nonlocal example_return_screen, example_list_title, example_limit, example_failures
+        nonlocal example_list_is_sections, examples_return_screen
+        screen = section_return_screen
+        if section_return_document_state is not None:
+            current_document, current_page, sections, document_links = section_return_document_state
+            section_return_document_state = None
+        if section_return_example_state is not None:
+            (example_items, example_item_selected, example_filter, example_filter_history,
+             example_return_screen, example_list_title, example_limit, example_failures,
+             example_list_is_sections, examples_return_screen) = section_return_example_state
+            section_return_example_state = None
+        if screen == "list":
+            status = "Choose a page and press Enter to browse its sections."
+        elif screen == "content":
+            status = "Press q to return to the section list."
 
     def open_example_list(page, document_title, kind, return_screen):
         nonlocal example_items, example_item_selected, example_filter
@@ -3395,7 +3690,11 @@ def keyboard_browser(
             if start >= 0:
                 start += len(marker)
                 end = len(examples[index - 1])
-                example_string_spans[id(content)] = (content, [(start, end, kind)])
+                code_kind = "scripts" if kind == "commands" and "\n" in content[start:end] else kind
+                example_string_spans[id(content)] = (content, [
+                    (start + left, start + right, span_kind)
+                    for left, right, span_kind in example_code_spans(content[start:end], code_kind)
+                ])
             example_items.append((
                 summary or "Example",
                 content,
@@ -3414,6 +3713,37 @@ def keyboard_browser(
         )
         screen = "example_items"
         status = "{} example(s).".format(len(examples))
+
+    def open_section_example_list(kind):
+        nonlocal example_items, example_item_selected, example_filter
+        nonlocal example_return_screen, example_list_title, example_limit, example_failures, example_list_is_sections, screen, status
+        references = extract_command_options(current_page)
+        usage = extract_usage_references(current_page)
+        example_items = []
+        example_detail_cache.clear()
+        example_string_spans.clear()
+        example_filter_text_cache.clear()
+        example_reference_cache.clear()
+        example_filter_history.clear()
+        for item in section_examples:
+            if not matches_example_type(item, kind):
+                continue
+            example = dict(item)
+            if example["kind"] in {"commands", "scripts"}:
+                example["options"] = references
+                example["usage"] = usage
+            description = re.sub(r"^(?:command|script|yaml):\s*", "", example["description"], flags=re.I)
+            example_items.append((description_preview(description), example))
+        example_item_selected = 0
+        example_filter = ""
+        example_limit = 0
+        example_failures = 0
+        example_return_screen = "examples"
+        example_list_is_sections = False
+        example_list_title = "{} examples: {}".format(
+            {"yaml": "YAML", "commands": "Command", "scripts": "Script"}[kind], current_document["title"])
+        screen = "example_items"
+        status = "Enter opens an example; / filters; q returns to types."
 
     def example_item_content(content):
         if isinstance(content, dict):
@@ -3477,7 +3807,9 @@ def keyboard_browser(
     def fetch_document(document):
         nonlocal current_page, current_document, current_title, content_lines, content_code_spans
         nonlocal content_scroll, sections, screen, status, document_links, link_selected, link_filter
-        nonlocal search, search_matches, current_match
+        nonlocal search, search_matches, current_match, initial_sections
+        if current_document is not None:
+            initial_sections = False
         status = "Loading {} ...".format(document["title"])
         draw()
         try:
@@ -3490,7 +3822,8 @@ def keyboard_browser(
         content_lines = wrap_for_terminal(extract_article(current_page), stdscr.getmaxyx()[1] - 2)
         content_code_spans = []
         content_scroll = 0
-        sections = extract_heading_entries(current_page)
+        sections = extract_heading_entries(current_page, preserve_code=True, include_spans=True,
+                                           include_search_text=True)
         document_links = extract_document_links(current_page, document["url"])
         link_selected = 0
         link_filter = ""
@@ -3827,6 +4160,10 @@ def keyboard_browser(
                 and (example_return_screen == "search_results"
                      or example_list_title.startswith("Cross-page examples:"))):
             subtitle = " {} lines  |  Source shown below".format(len(content_lines))
+        elif screen == "content":
+            subtitle = " {} lines  |  {}".format(
+                len(content_lines), current_document["url"] if current_document else "Selected section",
+            )
         else:
             subtitle = " {} lines  |  {} internal links  |  {}".format(
                 len(content_lines),
@@ -3846,7 +4183,7 @@ def keyboard_browser(
                 for match_number, (line_number, start, end) in enumerate(search_matches)
                 if line_number == index
             ]
-            if index < len(content_code_spans) and content_code_spans[index]:
+            if index < len(content_code_spans):
                 matches = [
                     (start, end, curses.color_pair(5 if number == current_match else 4) | curses.A_BOLD)
                     for start, end, number in line_matches
@@ -3884,15 +4221,26 @@ def keyboard_browser(
             if position < len(line):
                 safe_addstr(row + 2, x, line[position:], 0, width - 1 - x)
         safe_addstr(height - 2, 0, status, curses.color_pair(3), width - 1)
-        safe_addstr(height - 1, 0, "↑/↓ scroll  / search  s headings  l links  e examples  o options  m main  q back  Q quit", curses.A_DIM, width - 1)
+        if screen == "article":
+            footer = "↑/↓ scroll  / search  s headings  l links  e examples  o options  m main  q back  Q quit"
+        elif is_section_content():
+            footer = "↑/↓ scroll  / search  s headings  o options  m main  q back  Q quit"
+        else:
+            footer = "↑/↓ scroll  / search  o options  m main  q back  Q quit"
+        safe_addstr(height - 1, 0, footer, curses.A_DIM, width - 1)
+
+    def section_list_start():
+        return 2
 
     def draw_sections():
         nonlocal section_offset
         height, width = stdscr.getmaxyx()
-        rows = max(1, height - 4)
+        list_start = section_list_start()
+        rows = max(1, height - 2 - list_start)
         matches = visible_sections()
-        safe_addstr(0, 0, " Headings in {}".format(current_document["title"]), curses.color_pair(1) | curses.A_BOLD, width - 1)
-        safe_addstr(1, 0, " Showing: Headings + Code Blocks  |  Filter: {}".format(section_filter or "(none)"), curses.color_pair(3), width - 1)
+        title = "Headings in {}".format(current_document["title"])
+        safe_addstr(0, 0, " " + title, curses.color_pair(1) | curses.A_BOLD, width - 1)
+        safe_addstr(1, 0, " Type: {} | Filter: {}".format(section_kind, section_filter or "(none)"), curses.color_pair(3), width - 1)
         selection = min(section_selected, max(0, len(matches) - 1))
         section_offset = min(section_offset, max(0, len(matches) - rows))
         if selection < section_offset:
@@ -3901,12 +4249,12 @@ def keyboard_browser(
             section_offset = selection - rows + 1
         start = section_offset
         if not matches:
-            safe_addstr(2, 0, "No matching headings or code. Use / to filter, or press e for code-only view.", 0, width - 1)
-        for row, (line, _, _) in enumerate(matches[start:start + rows]):
+            safe_addstr(list_start, 0, "No matching headings or examples. Use / or t to change filters.", 0, width - 1)
+        for row, (line, _, _, _, _) in enumerate(matches[start:start + rows]):
             attr = curses.color_pair(2) if start + row == selection else 0
-            safe_addstr(row + 2, 0, line, attr, width - 1)
+            safe_addstr(row + list_start, 0, line, attr, width - 1)
         safe_addstr(height - 2, 0, status, curses.color_pair(3), width - 1)
-        safe_addstr(height - 1, 0, "↑/↓ select (heading/code)  Enter view  / filter  ? help  q back  Q quit", curses.A_DIM, width - 1)
+        safe_addstr(height - 1, 0, "↑/↓ select  Enter open  / search  e examples  t type  ? help  q back  Q quit", curses.A_DIM, width - 1)
 
     def draw_links():
         nonlocal link_offset
@@ -3943,13 +4291,13 @@ def keyboard_browser(
         safe_addstr(height - 2, 0, status, curses.color_pair(3), width - 1)
         safe_addstr(height - 1, 0, "↑/↓ select  Enter open  / filter  o options  m main  q back  Q quit", curses.A_DIM, width - 1)
 
+    def example_menu_options():
+        return [("yaml", "YAML examples"), ("commands", "Command examples"),
+                ("scripts", "Script examples")]
+
     def draw_examples():
         height, width = stdscr.getmaxyx()
-        options = [
-            ("yaml", "YAML examples"),
-            ("commands", "Command examples"),
-            ("scripts", "Script examples"),
-        ]
+        options = example_menu_options()
         safe_addstr(
             0,
             0,
@@ -3957,21 +4305,25 @@ def keyboard_browser(
             curses.color_pair(1) | curses.A_BOLD,
             width - 1,
         )
-        for row, (kind, label) in enumerate(options):
-            if kind == "scripts":
+        rows = max(1, height - 4)
+        start = max(0, example_selected - rows + 1)
+        flag_count = len(extract_command_options(current_page))
+        for row, (kind, label) in enumerate(options[start:start + rows]):
+            if examples_return_screen == "sections":
+                examples = [item for item in section_examples if matches_example_type(item, kind)]
+            elif kind == "scripts":
                 examples = [item for item in extract_page_examples(current_page, current_document)
                             if item["is_script"]]
             else:
                 examples = extract_code_blocks(current_page, kind)
             if kind in {"commands", "scripts"}:
-                option_count = len(extract_command_options(current_page))
                 detail = "{} found; {} flags mentioned".format(
                     len(examples),
-                    option_count,
+                    flag_count,
                 )
             else:
                 detail = "{} found".format(len(examples)) if examples else "none found"
-            attr = curses.color_pair(2) if row == example_selected else 0
+            attr = curses.color_pair(2) if row + start == example_selected else 0
             safe_addstr(row + 2, 0, "{}  ({})".format(label, detail), attr, width - 1)
         safe_addstr(height - 2, 0, "Choose an example type to view.", curses.color_pair(3), width - 1)
         safe_addstr(height - 1, 0, "↑/↓ select  Enter view  o options  m main  Esc/q back  Q quit", curses.A_DIM, width - 1)
@@ -4076,6 +4428,56 @@ def keyboard_browser(
         safe_addstr(height - 1, 0, "↑/↓ select  Enter choose  o/Esc/q back  m main  Q quit", curses.A_DIM, width - 1)
 
     def help_lines():
+        if help_return_screen == "content":
+            lines = [
+                "Selected content help",
+                "",
+                "Up/j, Down/k    Scroll",
+                "g / G           Jump to the beginning / end",
+                "/               Search this content",
+                "n / N           Move between search matches",
+            ]
+            if is_section_content():
+                lines.append("s               Browse the source page's headings")
+            return lines + [
+                "o               Open actions",
+                "m               Return to the main list",
+                "q               Return to the previous screen",
+                "Q               Quit the browser",
+            ]
+        if help_return_screen == "sections":
+            return [
+                "Headings and examples help",
+                "",
+                "Up/j, Down/k    Select a heading or example preview",
+                "PgUp/PgDn       Move a page at a time",
+                "Enter           Open the selected section or full example",
+                "/               Filter headings and section contents",
+                "e               Choose example type and view page totals",
+                "t               Cycle all, YAML, commands, scripts, other",
+                "Esc             Clear the keyword filter, or go back",
+                "q               Go back or exit the sections list",
+                "Q               Quit the browser",
+                "",
+                "Example totals cover the whole page, even when filtered.",
+                "Types are detected heuristically and may overlap.",
+                "Flag counts are unique page references outside examples.",
+                "q, Esc, or Enter returns to the list.",
+            ]
+        if help_return_screen in {"examples", "example_items"} and examples_return_screen == "sections":
+            return [
+                "Page examples help",
+                "",
+                "Up/j, Down/k    Select a type or example",
+                "Enter           Open a type or example",
+                "/               Filter examples by description or content",
+                "q or Esc        Return to the previous screen",
+                "Q               Quit the browser",
+                "",
+                "Type totals cover the whole page; types can overlap.",
+                "Flag counts are references outside examples on the page.",
+                "q, Esc, or Enter returns.",
+            ]
         return [
             "Keyboard guide",
             "",
@@ -4094,7 +4496,7 @@ def keyboard_browser(
             "Document reader:",
             "  Up/j, Down/k    Scroll one line",
             "  g / G           Jump to the beginning / end",
-            "  s               Browse headings and code; / filters, Enter reads the section",
+            "  s               Browse sections; / filters content, Enter reads the section",
             "  / then text     Search this page; matching text is highlighted",
             "  n / N           Move to the next / previous match; search wraps",
             "  y               Show YAML examples",
@@ -4142,6 +4544,9 @@ def keyboard_browser(
 
     if initial_document:
         fetch_document(initial_document)
+        if initial_sections and current_document is not None:
+            screen = "sections"
+            status = "Enter opens the full section or example; / filters headings and content."
 
     while True:
         stdscr.erase()
@@ -4202,6 +4607,7 @@ def keyboard_browser(
                     continue
                 initial_saved_pages = False
             area = "documentation"
+            initial_sections = False
             category = None
             under_path = None
             documents = all_entries
@@ -4212,6 +4618,8 @@ def keyboard_browser(
             current_document = None
             content_stack.clear()
             document_stack.clear()
+            section_return_document_state = None
+            section_return_example_state = None
             section_filter = ""
             search = ""
             search_matches = []
@@ -4239,6 +4647,8 @@ def keyboard_browser(
                 action_selected = len(actions) - 1
             elif key in ("\n", "\r") or key == curses.KEY_ENTER:
                 action, _ = actions[action_selected]
+                if action != "sections":
+                    initial_sections = False
                 if action == "quit":
                     return
                 if action == "main":
@@ -4332,6 +4742,9 @@ def keyboard_browser(
                         status = "No match for '{}'.".format(search)
                 elif action == "sections" and current_document:
                     section_filter = ""
+                    section_kind = "all"
+                    section_examples = None
+                    section_return_screen = "article"
                     section_selected = 0
                     section_offset = 0
                     screen = "sections"
@@ -4375,6 +4788,15 @@ def keyboard_browser(
                     selected = max(0, min(selected, len(matches) - 1))
                     article_return_screen = "list"
                     fetch_document(matches[selected])
+                    if screen == "article" and initial_section_results and documents is initial_page_results:
+                        section_filter = ""
+                        section_kind = "all"
+                        section_examples = None
+                        section_return_screen = "list"
+                        section_selected = 0
+                        section_offset = 0
+                        screen = "sections"
+                        status = "Select a heading or example; Enter opens it; / filters."
             elif key == curses.KEY_LEFT or key in ("1", "2", "3", "4", "5"):
                 new_index = DOC_AREAS.index(area)
                 if key == curses.KEY_LEFT:
@@ -4511,32 +4933,53 @@ def keyboard_browser(
             matches = visible_sections()
             if key in ("\n", "\r") or key == curses.KEY_ENTER:
                 if matches:
-                    _, heading, section_text = matches[min(section_selected, len(matches) - 1)]
-                    set_content(heading, section_text, "content")
-                    status = "Section from {}. Press q to return to headings.".format(current_document["title"])
+                    _, heading, section_text, is_example, code_spans = matches[min(section_selected, len(matches) - 1)]
+                    set_content(heading, section_text, "content", code_spans)
+                    status = "{} from {}. Press q to return to headings.".format(
+                        "Example" if is_example else "Section", current_document["title"])
             elif is_action(key, 'up'):
                 section_selected = max(0, section_selected - 1)
             elif is_action(key, 'down'):
                 section_selected = min(max(0, len(matches) - 1), section_selected + 1)
             elif is_action(key, 'page_up') or key == curses.KEY_PPAGE:
-                section_selected = max(0, section_selected - max(1, stdscr.getmaxyx()[0] - 4))
-                section_offset = max(0, section_offset - max(1, stdscr.getmaxyx()[0] - 4))
+                page_size = max(1, stdscr.getmaxyx()[0] - 2 - section_list_start())
+                section_selected = max(0, section_selected - page_size)
+                section_offset = max(0, section_offset - page_size)
             elif is_action(key, 'page_down') or key == curses.KEY_NPAGE:
-                section_selected = min(max(0, len(matches) - 1), section_selected + max(1, stdscr.getmaxyx()[0] - 4))
-                section_offset = min(max(0, len(matches) - 1), section_offset + max(1, stdscr.getmaxyx()[0] - 4))
+                page_size = max(1, stdscr.getmaxyx()[0] - 2 - section_list_start())
+                section_selected = min(max(0, len(matches) - 1), section_selected + page_size)
+                section_offset = min(max(0, len(matches) - 1), section_offset + page_size)
             elif key == "/":
-                section_filter = read_prompt("Filter headings and code: ").strip()
+                section_filter = read_prompt("Filter headings and content: ").strip()
                 section_selected = 0
                 section_offset = 0
+                status = "Enter opens the full section or example; / changes the filter."
+            elif key == "e":
+                section_examples = extract_page_examples(current_page, current_document)
+                examples_return_screen = "sections"
+                example_selected = 0
+                screen = "examples"
+            elif key == "t":
+                kinds = ("all", "yaml", "commands", "scripts", "other")
+                section_kind = kinds[(kinds.index(section_kind) + 1) % len(kinds)]
+                section_selected = 0
+                section_offset = 0
+                status = "Showing {} examples{}.".format(
+                    section_kind, " and all headings" if section_kind == "all" else "")
             elif key in ("\x1b", curses.KEY_BACKSPACE, "\b", "\x7f"):
                 if section_filter:
                     section_filter = ""
                     section_selected = 0
                     section_offset = 0
                 else:
-                    screen = "article"
+                    if initial_sections:
+                        return
+                    leave_sections()
             elif key == "q":
-                screen = "article"
+                if initial_sections:
+                    return
+                else:
+                    leave_sections()
             continue
 
         if screen == "links":
@@ -4562,14 +5005,19 @@ def keyboard_browser(
 
         if screen == "examples":
             if key in ("\x1b", "q", curses.KEY_BACKSPACE, "\b", "\x7f"):
-                screen = "article"
+                screen = examples_return_screen
+                if screen == "sections":
+                    status = "Returned to headings. Press e to choose example types."
             elif is_action(key, 'up'):
                 example_selected = max(0, example_selected - 1)
             elif is_action(key, 'down'):
-                example_selected = min(2, example_selected + 1)
+                example_selected = min(len(example_menu_options()) - 1, example_selected + 1)
             elif key in ("\n", "\r") or key == curses.KEY_ENTER:
-                kind = ("yaml", "commands", "scripts")[example_selected]
-                open_example_list(current_page, current_document["title"], kind, "examples")
+                kind = example_menu_options()[example_selected][0]
+                if examples_return_screen == "sections":
+                    open_section_example_list(kind)
+                else:
+                    open_example_list(current_page, current_document["title"], kind, "examples")
             continue
 
         if screen == "example_items":
@@ -4604,9 +5052,16 @@ def keyboard_browser(
                 status = "{} matching {}(s).".format(len(visible_example_items()), item_kind)
             elif key in ("\n", "\r", curses.KEY_ENTER) and matches:
                 title, content = matches[example_item_selected]
-                code_spans = (search_example_code_span(content) if isinstance(content, dict) and content["kind"] != "section"
-                              else example_string_spans.get(id(content), (None, []))[1])
-                set_content(title, example_item_content(content), code_spans=code_spans)
+                detail = example_item_content(content)
+                if isinstance(content, dict) and content["kind"] == "section":
+                    offset = len(detail) - len(content["content"])
+                    code_spans = [(offset + start, offset + end, kind)
+                                  for start, end, kind in content.get("code_spans", [])]
+                elif isinstance(content, dict):
+                    code_spans = search_example_code_span(content)
+                else:
+                    code_spans = example_string_spans.get(id(content), (None, []))[1]
+                set_content(title, detail, code_spans=code_spans)
                 status = "Press q to return to the {} list.".format(item_kind)
             continue
 
@@ -4632,11 +5087,48 @@ def keyboard_browser(
                 content_scroll = max(0, len(content_lines) - page_size)
             elif key == "s" and screen == "article":
                 section_filter = ""
+                section_kind = "all"
+                section_examples = None
+                section_return_screen = "article"
                 section_selected = 0
                 section_offset = 0
                 screen = "sections"
+            elif key == "s" and screen == "content" and is_section_content():
+                if content_stack[-1][0] == "sections":
+                    restore_content()
+                else:
+                    _, item = visible_example_items()[example_item_selected]
+                    document = {key: item[key] for key in ("title", "path", "url")}
+                    status = "Loading {} ...".format(document["title"])
+                    draw()
+                    try:
+                        page = fetch(document["url"])
+                    except (HTTPError, URLError, TimeoutError, OSError) as exc:
+                        status = "Could not load page: {}".format(exc)
+                        continue
+                    section_return_document_state = (current_document, current_page, sections, document_links)
+                    section_return_example_state = (
+                        example_items, example_item_selected, example_filter, example_filter_history[:],
+                        example_return_screen, example_list_title, example_limit, example_failures,
+                        example_list_is_sections, examples_return_screen,
+                    )
+                    current_document, current_page = document, page
+                    sections = extract_heading_entries(page, preserve_code=True, include_spans=True,
+                                                       include_search_text=True)
+                    section_filter = ""
+                    section_kind = "all"
+                    section_examples = None
+                    section_return_screen = "content"
+                    section_selected = next(
+                        (index for index, (_, heading, _, _, _) in enumerate(visible_sections())
+                         if heading == current_title), 0,
+                    )
+                    section_offset = 0
+                    screen = "sections"
+                    status = "Enter opens the full section or example; q returns to the selected section."
             elif key == "e" and screen == "article":
                 example_selected = 0
+                examples_return_screen = "article"
                 screen = "examples"
             elif key == "/":
                 new_search = read_prompt("Search this document: ").strip()
@@ -4663,24 +5155,7 @@ def keyboard_browser(
                 open_example_list(current_page, current_document["title"], kind, "article")
             elif key in ("\x1b", "q", curses.KEY_BACKSPACE, "\b", "\x7f"):
                 if screen == "content" and content_stack:
-                    (
-                        screen,
-                        current_title,
-                        content_lines,
-                        content_code_spans,
-                        content_scroll,
-                        search,
-                        search_matches,
-                        current_match,
-                    ) = content_stack.pop()
-                    if screen == "examples":
-                        status = "Choose YAML, command, or script examples."
-                    elif screen == "example_items":
-                        status = "Press / to filter {}.".format(
-                            "sections" if example_list_is_sections else "examples",
-                        )
-                    elif screen == "article":
-                        status = "Enter headings with s; press e for examples; q returns to results."
+                    restore_content()
                 elif screen == "article":
                     if document_stack:
                         (
@@ -4704,16 +5179,18 @@ def keyboard_browser(
 
 def run_keyboard_browser(entries, category=None, area="documentation", under=None, document=None,
                          initial_examples=None, initial_status=None, initial_page_results=None,
-                         initial_saved_pages=False, initial_heading_results=None):
+                         initial_saved_pages=False, initial_heading_results=None, initial_sections=False,
+                         initial_section_results=False, initial_section_filter=""):
     try:
         curses.wrapper(keyboard_browser, entries, category, area, under, document,
                        initial_examples, initial_status, initial_page_results, False,
-                       initial_saved_pages, initial_heading_results)
+                       initial_saved_pages, initial_heading_results, initial_sections, initial_section_results,
+                       initial_section_filter)
     except curses.error as exc:
         print("Unable to start the keyboard browser: {}. Try running in a terminal.".format(exc), file=sys.stderr)
 
 
-def read_document(entries, query, args):
+def read_document(entries, query, args, section_filter=""):
     document = resolve_document(entries, query)
     if document is None:
         matches = find_documents(entries, query)
@@ -4736,7 +5213,17 @@ def read_document(entries, query, args):
         print("Warning: could not save browsing history: {}".format(exc), file=sys.stderr)
 
     if getattr(args, "sections", False):
-        sections = extract_sections(page)
+        if section_filter:
+            needle = normalized_section_text(section_filter)
+            sections = [(level, title) for level, title, _, _, search_text
+                        in extract_heading_entries(page, include_search_text=True)
+                        if needle in normalized_section_text(title) or needle in search_text]
+            if not sections:
+                print("No sections matching '{}' found in {}.".format(section_filter, document["path"]),
+                      file=sys.stderr)
+                raise SystemExit(1)
+        else:
+            sections = extract_sections(page)
         header = "SECTIONS IN: {}\nSOURCE: {}\n{}\n".format(document["title"], document["url"], "-" * 60)
         view_in_less(header + "\n".join("{} {}".format("#" * level, title) for level, title in sections))
         return
@@ -4745,14 +5232,23 @@ def read_document(entries, query, args):
     if section_query:
         section = extract_section(page, section_query)
         if not section:
-            print("Section '{}' not found in {}.".format(section_query, document["path"]), file=sys.stderr)
+            print("No section matching '{}' found in {}.".format(section_query, document["path"]), file=sys.stderr)
             raise SystemExit(1)
         view_in_less(section)
         return
 
     if getattr(args, "raw_yaml", False):
-        blocks = extract_code_blocks(page, "yaml")
-        output = "\n\n".join(blocks) if blocks else "No YAML examples found."
+        blocks, skipped = extract_raw_yaml(page)
+        if skipped:
+            print("Warning: {} mixed shell/YAML example(s) could not be separated.".format(skipped),
+                  file=sys.stderr)
+        if not blocks:
+            print("No YAML examples found.", file=sys.stderr)
+            raise SystemExit(1)
+        output = blocks[0]
+        for block in blocks[1:]:
+            separator = "\n" if re.match(r"^---(?:[ \t]*(?:#.*)?)?(?:\n|$)", block) else "\n---\n"
+            output += separator + block
         print(output)
         return
 
@@ -4815,7 +5311,7 @@ def build_parser():
     # INFORMATION OPTIONS
     info_group = parser.add_argument_group('information', 'Display help and version information')
     info_group.add_argument("--guide", action="store_true", help="print complete user guide and exit")
-    info_group.add_argument("--version", action="version", version=f"k8s-doc {VERSION}", help="show version and exit")
+    info_group.add_argument("--version", action="version", version=f"k8s-doc {VERSION}", help="show the k8s-doc application version and exit")
 
     # CACHE & INITIALIZATION
     cache_group = parser.add_argument_group('cache & initialization', 'Set up and manage documentation cache')
@@ -4957,22 +5453,22 @@ def build_parser():
         "-s",
         "--sections",
         action="store_true",
-        help="list document section headings (shows table of contents)",
+        help="list headings; optionally search contents with --sections QUERY /docs/PATH",
     )
     display_group.add_argument(
         "--section",
         metavar="NAME",
-        help="find headings across pages, or show a matching section in the given TOPIC",
+        help="find headings across pages, or show a matching section or content in TOPIC",
     )
     display_group.add_argument("--no-color", action="store_true", help="disable colored terminal output")
 
-    # VERSIONS & OFFLINE
-    version_group = parser.add_argument_group('versions & offline', 'Work with specific Kubernetes versions or offline')
+    # DOCUMENTATION VERSIONS & OFFLINE
+    version_group = parser.add_argument_group('documentation versions & offline', 'Select official Kubernetes documentation or browse offline')
     version_options = version_group.add_mutually_exclusive_group()
     version_options.add_argument(
         "--doc-version",
         metavar="VERSION",
-        help="use specific Kubernetes version docs (e.g., 1.34, 1.33, 1.32) instead of latest",
+        help="use an archived official Kubernetes documentation version, e.g. 1.34 (not the k8s-doc application version)",
     )
     version_group.add_argument(
         "--download-all",
@@ -4987,27 +5483,49 @@ def build_parser():
 
     # SAVED CONTENT
     saved_group = parser.add_argument_group('saved content', 'View browsing history')
-    saved_group.add_argument("--history", action="store_true", help="list recently viewed pages for this documentation version")
+    saved_group.add_argument("--history", action="store_true", help="list recently viewed pages")
 
     return parser
+
+
+def parse_cli_args(parser, argv=None):
+    args, remaining = parser.parse_known_args(argv)
+    initial_section_filter = ""
+    if remaining:
+        if (args.sections and args.topic and not args.topic.startswith(("/docs/", "http://", "https://"))
+                and remaining[-1].startswith(("/docs/", "http://", "https://"))
+                and all(not word.startswith(("-", "/docs/", "http://", "https://")) for word in remaining[:-1])):
+            if (args.example_type_explicit or args.section is not None or args.find is not None
+                    or args.list is not None or args.search_examples is not None
+                    or args.yaml or args.commands or args.raw_yaml):
+                parser.error("--sections HEADING PATH cannot be combined with other search or content options")
+            initial_section_filter = " ".join([args.topic] + remaining[:-1]).strip()
+            if not initial_section_filter:
+                parser.error("--sections HEADING PATH requires a non-empty heading filter")
+            args.topic = remaining[-1]
+        elif (args.section is not None and not args.sections and args.topic
+              and not args.topic.startswith(("-", "/docs/", "http://", "https://"))
+              and remaining[-1].startswith(("/docs/", "http://", "https://"))
+              and all(not word.startswith(("-", "/docs/", "http://", "https://")) for word in remaining[:-1])):
+            args.section = " ".join([args.section, args.topic] + remaining[:-1])
+            args.topic = remaining[-1]
+        elif (args.yaml or args.commands or args.raw_yaml or (args.sections and args.example_type_explicit)) and args.topic and not args.topic.startswith(("/docs/", "http://", "https://")) and all(
+            not word.startswith("-") for word in remaining
+        ):
+            args.topic = " ".join([args.topic] + remaining)
+        else:
+            parser.error("unrecognized arguments: {}".format(" ".join(remaining)))
+    return args, initial_section_filter
 
 
 def main():
     global BASE_URL, SITEMAP_URL, CACHE_FILE, PAGE_CACHE_BYPASS, PAGE_CACHE_REFRESH, OFFLINE, NO_COLOR
     global CACHE_SECONDS, PAGE_CACHE_TTL, CONTENT_INDEX_TTL
     parser = build_parser()
-    args, remaining = parser.parse_known_args()
-    
+    args, initial_section_filter = parse_cli_args(parser)
+
     # Set global NO_COLOR flag
     NO_COLOR = getattr(args, 'no_color', False)
-    
-    if remaining:
-        if (args.yaml or args.commands or args.raw_yaml or (args.sections and args.example_type_explicit)) and args.topic and not args.topic.startswith(("/docs/", "http://", "https://")) and all(
-            not word.startswith("-") for word in remaining
-        ):
-            args.topic = " ".join([args.topic] + remaining)
-        else:
-            parser.error("unrecognized arguments: {}".format(" ".join(remaining)))
 
     if args.cache_days is not None:
         defaults = parser.parse_args([])
@@ -5164,7 +5682,6 @@ def main():
             entries = load_sitemap(refresh=args.refresh)
             show_progress = sys.stderr.isatty() and bool(entries)
             if show_progress:
-                print_repository_detail(sys.stderr)
                 report_terminal_progress("Caching pages", 0, len(entries))
             try:
                 fetched, skipped, failures = initialize_page_cache(
@@ -5240,7 +5757,6 @@ def main():
             report_terminal_progress("Downloading", number, total)
         try:
             if show_progress and entries:
-                print_repository_detail(sys.stderr)
                 report_download_progress(0, len(entries), None)
             try:
                 failures, available = download_offline_docs(
@@ -5254,16 +5770,15 @@ def main():
             raise SystemExit(1)
         if failures:
             log_path = os.path.join(offline_directory(), "download-errors.log")
+            log_written = False
             try:
                 os.makedirs(offline_directory(), exist_ok=True)
                 with open(log_path, "a", encoding="utf-8") as log:
                     for url, error in failures:
                         log.write("{}: {}\n".format(url, error))
-                print("Failure details: {}".format(log_path), file=sys.stderr)
+                log_written = True
             except OSError as exc:
                 print("Unable to write offline download error log: {}".format(exc), file=sys.stderr)
-                for url, error in failures:
-                    print("{}: {}".format(url, error), file=sys.stderr)
             print(
                 "Download incomplete: {} of {} pages available; {} requests failed. "
                 "{}Retry --download-all to resume.".format(
@@ -5272,6 +5787,13 @@ def main():
                 ),
                 file=sys.stderr,
             )
+            for url, error in (failures[:3] if log_written else failures):
+                print("Failed: {}\n  Reason: {}".format(url, error), file=sys.stderr)
+            if log_written:
+                if len(failures) > 3:
+                    print("{} more failed requests; see the error log.".format(len(failures) - 3),
+                          file=sys.stderr)
+                print("Failure details: {}".format(log_path), file=sys.stderr)
             raise SystemExit(1)
         print("Downloaded {} pages for offline use to {}.".format(len(entries), offline_directory()))
         return
@@ -5370,10 +5892,13 @@ def main():
                 raise SystemExit(1)
         print("Searching headings in {} pages; Ctrl-C cancels.".format(len(heading_entries)), file=sys.stderr)
         try:
+            interactive_headings = sys.stdin.isatty() and sys.stdout.isatty()
             if typed_sections:
-                matches, failures = search_headings(heading_entries, "", args.example_type)
+                matches, failures = search_headings(heading_entries, "", args.example_type,
+                                                   **({"preserve_code": True} if interactive_headings else {}))
             else:
-                matches, failures = search_headings(heading_entries, query)
+                matches, failures = search_headings(heading_entries, query,
+                                                   **({"preserve_code": True} if interactive_headings else {}))
         except KeyboardInterrupt:
             print("\nHeading search cancelled.", file=sys.stderr)
             raise SystemExit(130)
@@ -5542,6 +6067,26 @@ def main():
     content_filter_requested = any(
         (args.sections, args.section, args.raw_yaml, args.yaml, args.commands)
     )
+    if args.sections and not args.example_type_explicit and sys.stdin.isatty() and sys.stdout.isatty():
+        initial_document = resolve_document(entries, args.topic)
+        if initial_document is None:
+            matches = find_documents(entries, args.topic)
+            if not matches:
+                read_document(entries, args.topic, args)
+                return
+            shown = matches if args.number == 0 else matches[:args.number]
+            run_keyboard_browser(
+                all_entries, args.category, args.area or "documentation", args.under,
+                initial_status="{} of {} pages match '{}'; Enter opens sections.".format(
+                    len(shown), len(matches), args.topic),
+                initial_page_results=shown, initial_section_results=True,
+            )
+            return
+        run_keyboard_browser(
+            all_entries, args.category, args.area or "documentation", args.under,
+            initial_document, initial_sections=True, initial_section_filter=initial_section_filter,
+        )
+        return
     if not content_filter_requested and sys.stdin.isatty() and sys.stdout.isatty():
         initial_document = resolve_document(entries, args.topic)
         if initial_document is not None:
@@ -5554,7 +6099,7 @@ def main():
             )
             return
 
-    read_document(entries, args.topic, args)
+    read_document(entries, args.topic, args, initial_section_filter)
 
 
 if __name__ == "__main__":
