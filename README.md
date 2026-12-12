@@ -26,8 +26,8 @@ by, or sponsored by Kubernetes or the Cloud Native Computing Foundation
 - Follow headings and links to related Kubernetes documentation.
 - Extract YAML and recognized shell-command examples from a page.
 - Search code examples across pages, filter by type and scope, and copy or export them.
-- Download a documentation version for offline use and revisit browsing history.
-- Optionally select an archived documentation version.
+- Select an available archived version of the official Kubernetes documentation.
+- Download documentation for offline use and revisit browsing history.
 - Show page sections and individual sections.
 - Cache the documentation index and visited pages to reduce repeat downloads.
 - Use Python's standard library without installing third-party packages.
@@ -247,7 +247,11 @@ k8s-doc --raw-yaml /docs/concepts/workloads/controllers/deployment/
 ```
 
 In a terminal, `--raw-yaml` also searches YAML across pages by keyword. When
-redirected, it retains the single-page output used by existing pipelines.
+redirected, it prints unique YAML blocks from one page without descriptions,
+separated by `---`. Recognized YAML heredoc contents are included without
+executing shell commands or expanding variables. If none are found, it reports
+an error on stderr. Mixed shell/YAML blocks that cannot be separated are skipped
+with a warning.
 
 Redirect or pipe a keyword search to save or copy results with their source
 information. Shell redirection with `>` can overwrite an existing file.
@@ -301,8 +305,12 @@ k8s-doc --modules --search "kubelet" -type commands
 Each result shows its page, heading, type, and full code block. Command and
 script results also include usage and option references from their page.
 In color-capable terminals, recognized YAML, command, and script blocks are
-highlighted in the results viewer and example details. Use `--no-color` to
-disable terminal colors. Classification depends on documentation markup.
+highlighted in results, sections, and example details. Script colors distinguish
+common keywords, flags, strings, variables, and comments; detection is
+heuristic, not a full language parser. YAML within a shell here-document is
+highlighted as YAML, and a mixed block can match multiple types. Long lines
+wrap visually without removing content. Use `--no-color` to disable terminal
+colors. Classification depends on documentation markup and heuristics.
 Keywords match the page title, path, heading, nearby description, block
 contents, or page-level usage and options for command and script results.
 Direct matches in an example appear before page-title or page-level matches;
@@ -339,6 +347,43 @@ Show all headings in a page:
 k8s-doc --sections pods
 ```
 
+Start with a keyword or phrase filter on a specific page:
+
+```bash
+k8s-doc --sections scheduling /docs/concepts/workloads/pods/
+k8s-doc --sections "suitable node" /docs/concepts/workloads/pods/
+```
+
+The filter searches headings and their directly associated prose and examples,
+case-insensitively. A phrase can span line breaks. In the interactive list,
+`/` changes the filter, Esc clears it, and Enter opens the full section or
+example. Redirected output lists matching headings. To print the full text of
+the first matching section instead, use `--section` (singular) with the same
+arguments; heading matches take precedence over content matches. Direct
+documentation URLs also work in place of paths.
+
+The same browser works for any resolved topic or documentation path, for
+example `k8s-doc --sections deployments` or
+`k8s-doc --sections /docs/concepts/configuration/configmap/`. Multi-word topics
+also work: `k8s-doc --sections "static pod"`. If several pages match in a
+terminal, choose one and press Enter; `q` returns to the matching pages.
+For redirected output, use an exact path when a topic matches multiple pages.
+
+In a terminal, this opens an interactive list of headings and compact example
+previews. Use Up/Down (or `j` / `k`) to select a heading or example; Enter
+opens the section or the complete example. Press `e` to see page totals by
+type; choose a type and press Enter to browse its descriptive example list.
+Use `/` to filter the example list by description or content, and Enter to
+open an example. Press `q` to return through the list and type menu to
+headings. In headings, `/` filters and `t` cycles types, including other
+examples not shown in the type menu. Counts cover the whole page, and types can
+overlap. Flag counts are unique references mentioned elsewhere on the page,
+not flags counted inside examples. `?` shows shortcuts.
+Example types are heuristic and can overlap. Standalone Note, Caution, and
+Warning labels without code are omitted from the unfiltered list, but can
+appear when their text matches a filter. Redirected output remains a plain
+heading list.
+
 Show headings containing YAML in all pages matching a topic:
 
 ```bash
@@ -350,8 +395,10 @@ Use `commands`, `scripts`, `yaml`, `other`, or `all` (any code block); an exact
 documentation path restricts the search to that page. Results open as a list in
 a terminal and are printed when redirected. The terminal list groups headings
 by page; open a heading to see its complete source URL and section contents.
+In a selected section, `s` opens the source page's headings; `q` returns to the
+section and then to the results.
 
-Show only the section whose heading contains `scheduling`:
+Show the first section matching `scheduling` in its heading or content:
 
 ```bash
 k8s-doc --section scheduling /docs/concepts/workloads/pods/
@@ -369,11 +416,10 @@ All query words must occur in the heading. Scope the search with `--area`,
 pages are reported. In a terminal, select a heading with Enter, filter with
 `/`, and return with `q`. Redirected output is text.
 
-In the interactive browser, press `s` on a page to see its headings and
-preformatted scripts, commands, and other code blocks together. Press `/` to
-filter by heading or code contents. Use Up/Down or PgUp/PgDn to navigate and
-Enter to open the section containing the selected line. Press `q` to return to
-the filtered list; Esc clears the filter.
+In the interactive browser, press `s` on a page to see the same headings and
+example previews. Use `/` to filter, `t` to choose an example type, and Enter
+to open a section or complete example. Press `q` to return to the filtered
+list; Esc clears the keyword filter.
 
 ### Browse an area or a group of pages
 
@@ -487,10 +533,10 @@ across matching pages. Use an exact page path for a single-page extraction.
 | `--clear-cache` | Delete the locally cached index and pages |
 | `--search QUERY` | Search example blocks across pages |
 | `-type TYPE` | Limit example searches or section headings by example type |
-| `--doc-version VERSION` | Use an archived documentation version |
-| `--download-all` | Download all pages of the selected version for offline use |
+| `--doc-version VERSION` | Select an archived official Kubernetes documentation version, such as `1.34` |
+| `--download-all` | Download documentation pages for offline use |
 | `--offline` | Browse available downloaded pages without network access |
-| `--history` | Browse recently visited pages for the selected version |
+| `--history` | Browse recently visited pages |
 | `--no-color` | Disable terminal colors |
 
 ## Interactive Browsing: Keybindings
@@ -542,8 +588,20 @@ viewer. In right-hand mode, `l` moves down in lists but opens links on a page;
 For direct views opened in `less`, the `lesskey` utility is needed to apply
 the same directions; otherwise the pager warns that its keys may differ.
 
+For complete keybinding details, see [KEYBINDINGS.md](KEYBINDINGS.md).
 
-## Versions, offline browsing, and saved pages
+## Documentation versions, offline browsing, and saved pages
+
+`--version` shows the k8s-doc application version. `--doc-version` instead
+selects an available archived version of the official Kubernetes documentation
+and requires a Kubernetes version argument, such as `1.34`:
+
+```bash
+k8s-doc --version
+k8s-doc --doc-version 1.34 --find pods
+```
+
+Omit `--doc-version` to use the current documentation.
 
 For the current Kubernetes documentation, download once while online, then
 browse offline:
@@ -553,25 +611,32 @@ k8s-doc --download-all
 k8s-doc --offline
 ```
 
-An entire download may take substantial time and disk space. Failed pages are
-reported; repeat `--download-all` to resume. Available pages can be browsed
-offline after a partial download, with an incomplete-results warning.
-Details are saved in the selected version's `offline/.../download-errors.log`.
+For an archived version, use the same version for both commands:
+
+```bash
+k8s-doc --doc-version 1.34 --download-all
+k8s-doc --doc-version 1.34 --offline
+```
+
+An entire download may take substantial time and disk space. The final summary
+shows up to three failed requests and their reasons; repeat `--download-all` to
+resume. Available pages can be browsed
+offline after a partial download; offline browsing does not repeat the warning,
+and results remain incomplete.
+Details are saved in `offline/.../download-errors.log`.
 `--offline` reads the saved sitemap and pages without network access; missing
-pages produce errors. Use the same `--doc-version` when downloading and browsing.
+pages produce errors.
 To transfer a download, copy `~/.cache/k8s-doc/offline/` to the same location
-on the target machine and select the same documentation version.
+on the target machine and select the same documentation version when browsing.
 The offline download is
 separate from the normal cache and is not removed by `--clear-cache`.
 In a terminal, a single progress bar shows the percentage of pages processed,
-including pages already downloaded and failures, beneath the repository link;
-consult the final summary.
+including pages already downloaded and failures; consult the final summary.
 
 Use the actions menu to browse history, or run `--history`. In a terminal,
 Enter opens a page and `q` returns to the list; piped output remains plain
 text. History keeps the last 100 distinct pages in
-`~/.local/share/k8s-doc/state.json`, separated by documentation version when
-displayed, and is not deleted by `--clear-cache`.
+`~/.local/share/k8s-doc/state.json` and is not deleted by `--clear-cache`.
 
 ## Caching and connectivity
 
@@ -617,8 +682,7 @@ python3 k8s-doc.py --clear-cache
 
 Initialization is optional. It warms the normal 64 MiB page cache, so older
 pages may be evicted; it does not create an offline download or search index.
-The terminal shows one progress bar beneath the repository link, counting
-processed pages, including failures.
+The terminal shows one progress bar counting processed pages, including failures.
 Failed page details are appended to `~/.cache/k8s-doc/init-errors.log`, and
 initialization exits with a non-zero status if any pages fail.
 
@@ -635,6 +699,11 @@ initialization exits with a non-zero status if any pages fail.
 - Interactive browsing requires a terminal that supports Python's `curses`
   interface.
 
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for setup, tests, and contribution
+guidelines.
+
 ## License and attribution
 
 This is an independent utility for navigating Kubernetes documentation. It is
@@ -648,3 +717,5 @@ documentation retrieved from [kubernetes.io/docs](https://kubernetes.io/docs/),
 which is maintained by the Kubernetes project and remains subject to its own
 terms.
 
+For the project's purpose, development background, and a LinkedIn post draft,
+see [note.md](./note.md).
