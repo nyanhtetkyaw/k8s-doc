@@ -16,6 +16,15 @@ This project is independently maintained and is not affiliated with, endorsed
 by, or sponsored by Kubernetes or the Cloud Native Computing Foundation
 (CNCF). See [License and attribution](#license-and-attribution).
 
+## Demonstration
+
+Watch [k8s-doc: Find Kubernetes Docs and Examples from Your Terminal](https://youtu.be/YsZCPNMAung)
+on YouTube.
+
+If k8s-doc is useful to you, consider giving the
+[repository a star](https://github.com/nyanhtetkyaw/k8s-doc). Your support
+motivates me to keep improving this tool and creating more projects. Thank you!
+
 ## What it can do
 
 - Search Kubernetes documentation titles and paths.
